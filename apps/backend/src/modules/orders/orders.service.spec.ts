@@ -2,6 +2,7 @@ import { Test, TestingModule } from '@nestjs/testing';
 import { OrdersService } from './orders.service';
 import { PrismaService } from '../database/prisma.service';
 import { AuditService } from '../audit/audit.service';
+import { PaymentsService } from '../payments/payments.service';
 import { OrderStatus } from '@prisma/client';
 import { NotFoundException, BadRequestException } from '@nestjs/common';
 
@@ -9,6 +10,7 @@ describe('OrdersService', () => {
   let service: OrdersService;
   let prisma: any;
   let audit: any;
+  let paymentsService: any;
 
   beforeEach(async () => {
     prisma = {
@@ -27,11 +29,16 @@ describe('OrdersService', () => {
       logAction: jest.fn().mockResolvedValue({}),
     };
 
+    paymentsService = {
+      initiateOrderRefund: jest.fn().mockResolvedValue({ success: true }),
+    };
+
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         OrdersService,
         { provide: PrismaService, useValue: prisma },
         { provide: AuditService, useValue: audit },
+        { provide: PaymentsService, useValue: paymentsService },
       ],
     }).compile();
 
@@ -107,6 +114,151 @@ describe('OrdersService', () => {
       await expect(service.cancelOrder('ord-1', 'user-1')).rejects.toThrow(
         NotFoundException,
       );
+    });
+  });
+
+  describe('getRestaurantOrders', () => {
+    it('queries orders for specific restaurant and status', async () => {
+      const mockOrders = [{ id: 'ord-101', restaurantId: 'rest-1', status: OrderStatus.PLACED }];
+      prisma.order.findMany.mockResolvedValue(mockOrders);
+
+      const result = await service.getRestaurantOrders('rest-1', OrderStatus.PLACED);
+
+      expect(result).toEqual(mockOrders);
+      expect(prisma.order.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { restaurantId: 'rest-1', status: OrderStatus.PLACED },
+        }),
+      );
+    });
+  });
+
+  describe('acceptOrder', () => {
+    it('successfully accepts PLACED order and logs audit event', async () => {
+      const mockOrder = {
+        id: 'ord-101',
+        restaurantId: 'rest-1',
+        status: OrderStatus.PLACED,
+      };
+      prisma.order.findUnique.mockResolvedValue(mockOrder);
+      prisma.order.update.mockResolvedValue({
+        ...mockOrder,
+        status: OrderStatus.ACCEPTED,
+      });
+
+      const result = await service.acceptOrder('rest-1', 'ord-101', 'staff-1', {
+        estimatedReadyMinutes: 25,
+      });
+
+      expect(result.status).toBe(OrderStatus.ACCEPTED);
+      expect(prisma.orderStatusEvent.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({
+            orderId: 'ord-101',
+            previousStatus: OrderStatus.PLACED,
+            newStatus: OrderStatus.ACCEPTED,
+          }),
+        }),
+      );
+      expect(audit.logAction).toHaveBeenCalledWith(
+        expect.objectContaining({
+          action: 'ORDER_ACCEPTED_BY_RESTAURANT',
+          resourceId: 'ord-101',
+        }),
+      );
+    });
+
+    it('rejects acceptance if order is not PLACED', async () => {
+      prisma.order.findUnique.mockResolvedValue({
+        id: 'ord-101',
+        restaurantId: 'rest-1',
+        status: OrderStatus.ACCEPTED,
+      });
+
+      await expect(
+        service.acceptOrder('rest-1', 'ord-101', 'staff-1'),
+      ).rejects.toThrow(BadRequestException);
+    });
+
+    it('throws NotFoundException if order belongs to another restaurant', async () => {
+      prisma.order.findUnique.mockResolvedValue({
+        id: 'ord-101',
+        restaurantId: 'different-rest',
+        status: OrderStatus.PLACED,
+      });
+
+      await expect(
+        service.acceptOrder('rest-1', 'ord-101', 'staff-1'),
+      ).rejects.toThrow(NotFoundException);
+    });
+  });
+
+  describe('rejectOrder', () => {
+    it('successfully rejects PLACED order with reason', async () => {
+      const mockOrder = {
+        id: 'ord-101',
+        restaurantId: 'rest-1',
+        status: OrderStatus.PLACED,
+      };
+      prisma.order.findUnique.mockResolvedValue(mockOrder);
+      prisma.order.update.mockResolvedValue({
+        ...mockOrder,
+        status: OrderStatus.REJECTED,
+        rejectionReason: 'Kitchen out of stock',
+      });
+
+      const result = await service.rejectOrder('rest-1', 'ord-101', 'staff-1', {
+        reason: 'Kitchen out of stock',
+      });
+
+      expect(result.status).toBe(OrderStatus.REJECTED);
+      expect(audit.logAction).toHaveBeenCalledWith(
+        expect.objectContaining({
+          action: 'ORDER_REJECTED_BY_RESTAURANT',
+          resourceId: 'ord-101',
+        }),
+      );
+    });
+  });
+
+  describe('updateRestaurantOrderStatus', () => {
+    it('advances status from ACCEPTED to PREPARING', async () => {
+      const mockOrder = {
+        id: 'ord-101',
+        restaurantId: 'rest-1',
+        status: OrderStatus.ACCEPTED,
+      };
+      prisma.order.findUnique.mockResolvedValue(mockOrder);
+      prisma.order.update.mockResolvedValue({
+        ...mockOrder,
+        status: OrderStatus.PREPARING,
+      });
+
+      const result = await service.updateRestaurantOrderStatus(
+        'rest-1',
+        'ord-101',
+        'staff-1',
+        OrderStatus.PREPARING,
+      );
+
+      expect(result.status).toBe(OrderStatus.PREPARING);
+    });
+
+    it('rejects invalid state transition', async () => {
+      prisma.order.findUnique.mockResolvedValue({
+        id: 'ord-101',
+        restaurantId: 'rest-1',
+        status: OrderStatus.PLACED,
+      });
+
+      await expect(
+        service.updateRestaurantOrderStatus(
+          'rest-1',
+          'ord-101',
+          'staff-1',
+          OrderStatus.FULFILLED,
+        ),
+      ).rejects.toThrow(BadRequestException);
     });
   });
 });

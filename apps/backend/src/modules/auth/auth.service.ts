@@ -18,6 +18,8 @@ import { PrismaService } from '../database/prisma.service';
 import { AuditService } from '../audit/audit.service';
 import { ISmsProvider, SMS_PROVIDER_TOKEN } from './interfaces/sms-provider.interface';
 import { IEmailProvider, EMAIL_PROVIDER_TOKEN } from './interfaces/email-provider.interface';
+import { IGoogleAuthVerifier, GOOGLE_AUTH_VERIFIER_TOKEN } from './interfaces/google-auth-verifier.interface';
+import { GoogleAuthDto } from './dto/google-auth.dto';
 import { SendPhoneOtpDto, VerifyPhoneOtpDto } from './dto/phone-otp.dto';
 import {
   RegisterEmailDto,
@@ -45,6 +47,7 @@ export class AuthService {
     private readonly auditService: AuditService,
     @Inject(SMS_PROVIDER_TOKEN) private readonly smsProvider: ISmsProvider,
     @Inject(EMAIL_PROVIDER_TOKEN) private readonly emailProvider: IEmailProvider,
+    @Inject(GOOGLE_AUTH_VERIFIER_TOKEN) private readonly googleVerifier: IGoogleAuthVerifier,
   ) {}
 
   private hashToken(raw: string): string {
@@ -297,6 +300,74 @@ export class AuthService {
       action: 'USER_LOGIN_EMAIL',
       resourceType: 'user',
       resourceId: user.id,
+      ipAddress,
+    });
+
+    return {
+      ...tokens,
+      user: {
+        id: user.id,
+        phone: user.phone,
+        email: user.email,
+        role: user.role,
+        profile: user.profile,
+      },
+    };
+  }
+
+  async loginWithGoogle(
+    dto: GoogleAuthDto,
+    userAgent?: string,
+    ipAddress?: string,
+  ): Promise<{ accessToken: string; refreshToken: string; user: any }> {
+    const payload = await this.googleVerifier.verifyIdToken(dto.idToken);
+    const { email, givenName, familyName, picture } = payload;
+    const normalizedEmail = email.toLowerCase().trim();
+
+    let user = await this.prisma.user.findUnique({
+      where: { email: normalizedEmail },
+      include: { profile: true },
+    });
+
+    if (user) {
+      if (user.status === UserStatus.SUSPENDED || user.status === UserStatus.DELETED) {
+        throw new ForbiddenException('Account has been suspended or deactivated. Contact support.');
+      }
+
+      if (!user.emailVerified) {
+        user = await this.prisma.user.update({
+          where: { id: user.id },
+          data: { emailVerified: true },
+          include: { profile: true },
+        });
+      }
+    } else {
+      user = await this.prisma.user.create({
+        data: {
+          email: normalizedEmail,
+          emailVerified: true,
+          role: UserRole.CUSTOMER,
+          status: UserStatus.ACTIVE,
+          profile: {
+            create: {
+              firstName: givenName || 'Google',
+              lastName: familyName || 'User',
+              avatarUrl: picture,
+            },
+          },
+        },
+        include: { profile: true },
+      });
+    }
+
+    const tokens = await this.generateUserSession(user.id, user.role, userAgent, ipAddress);
+
+    await this.auditService.logAction({
+      actorId: user.id,
+      action: 'CUSTOMER_GOOGLE_LOGIN',
+      resourceType: 'user',
+      resourceId: user.id,
+      payload: { email: normalizedEmail },
       ipAddress,
     });
 

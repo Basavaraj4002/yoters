@@ -3,12 +3,14 @@ import {
   NotFoundException,
   BadRequestException,
   ConflictException,
+  UnauthorizedException,
   Logger,
 } from '@nestjs/common';
 import { PrismaService } from '../database/prisma.service';
 import { MenuService } from '../menu/menu.service';
 import { AuditService } from '../audit/audit.service';
-import { CreateCheckoutDto } from './dto/create-checkout.dto';
+import { QrService } from '../qr/qr.service';
+import { CreateCheckoutDto, OrderingChannel } from './dto/create-checkout.dto';
 import {
   PaymentMethod,
   PaymentStatus,
@@ -25,6 +27,7 @@ export class CheckoutService {
     private readonly prisma: PrismaService,
     private readonly menuService: MenuService,
     private readonly auditService: AuditService,
+    private readonly qrService: QrService,
   ) {}
 
   private generateCode(prefix: string): string {
@@ -65,6 +68,53 @@ export class CheckoutService {
         }
       }
 
+      if (childDto.fulfilmentType === 'DINE_IN') {
+        const channel = dto.channel || OrderingChannel.DIRECT_API;
+
+        if (channel === OrderingChannel.QR_WEB || childDto.qrToken) {
+          if (!childDto.qrToken) {
+            throw new BadRequestException(`QR web dine-in orders require a cryptographically signed QR token`);
+          }
+
+          // Cryptographically verify token, table, restaurant, expiry, and revocation
+          const verified = await this.qrService.validateQrToken(childDto.qrToken);
+
+          if (verified.restaurantId !== childDto.restaurantId) {
+            throw new UnauthorizedException(
+              `QR token restaurant (${verified.restaurantId}) does not match order restaurant (${childDto.restaurantId})`,
+            );
+          }
+
+          if (childDto.tableId && verified.tableId !== childDto.tableId) {
+            throw new UnauthorizedException(
+              `QR token table (${verified.tableId}) does not match requested table (${childDto.tableId})`,
+            );
+          }
+
+          // Assign cryptographically verified tableId from server-verified token
+          childDto.tableId = verified.tableId;
+        } else if (channel === OrderingChannel.CUSTOMER_MOBILE_APP) {
+          // Customer mobile app manual table selection workflow:
+          if (!childDto.tableId) {
+            throw new BadRequestException(`Table selection is mandatory for mobile dine-in orders at ${restaurant.name}`);
+          }
+          const table = await this.prisma.restaurantTable.findUnique({
+            where: { id: childDto.tableId },
+          });
+          if (!table || table.restaurantId !== childDto.restaurantId) {
+            throw new BadRequestException(`Selected table does not belong to ${restaurant.name}`);
+          }
+          if (!table.isActive) {
+            throw new ConflictException(`Table ${table.tableNumber} at ${restaurant.name} is currently out of service`);
+          }
+        } else {
+          // Direct API requests cannot bypass channel-specific authorization!
+          throw new UnauthorizedException(
+            'Direct API dine-in requests are not authorized without a cryptographically verified QR token or verified mobile app session',
+          );
+        }
+      }
+
       // Live price and availability validation
       const itemSnapshots = await this.menuService.validateAndSnapshotItems(
         childDto.restaurantId,
@@ -93,11 +143,16 @@ export class CheckoutService {
     // 2. Execute ACID transaction creating parent checkout and N child orders
     const result = await this.prisma.$transaction(async (tx) => {
       // Create parent checkout
+      const initialCheckoutStatus =
+        dto.paymentMethod === PaymentMethod.ONLINE_RAZORPAY
+          ? CheckoutStatus.PAYMENT_PENDING
+          : CheckoutStatus.CONFIRMED;
+
       const checkout = await tx.checkout.create({
         data: {
           checkoutCode,
           userId,
-          status: CheckoutStatus.CONFIRMED,
+          status: initialCheckoutStatus,
           paymentMethod: dto.paymentMethod,
           totalAmountPaise: grandSubtotalPaise,
         },
@@ -166,11 +221,11 @@ export class CheckoutService {
         });
       }
 
-      // Create unified payment record
+      // Create unified payment record in PENDING state (online payments must be verified via PaymentsService)
       const paymentStatus =
         dto.paymentMethod === PaymentMethod.CASH
           ? PaymentStatus.PENDING_CASH_COLLECTION
-          : PaymentStatus.CAPTURED; // Mock auto-capture for local development flow
+          : PaymentStatus.PENDING;
 
       const payment = await tx.payment.create({
         data: {
@@ -178,7 +233,6 @@ export class CheckoutService {
           paymentMethod: dto.paymentMethod,
           status: paymentStatus,
           amountPaise: grandSubtotalPaise,
-          gatewayOrderId: `order_rzp_${checkout.id.slice(0, 8)}`,
         },
       });
 

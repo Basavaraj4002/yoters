@@ -130,3 +130,216 @@ export class MenuApiClient {
   }
 }
 
+export type OrderStatus =
+  | 'PLACED'
+  | 'ACCEPTED'
+  | 'REJECTED'
+  | 'PREPARING'
+  | 'READY_FOR_PICKUP'
+  | 'SERVED'
+  | 'OUT_FOR_DELIVERY'
+  | 'FULFILLED'
+  | 'CANCELLED_BY_CUSTOMER'
+  | 'EXPIRED';
+
+export type FulfilmentType = 'DINE_IN' | 'TAKEAWAY' | 'DELIVERY';
+
+export interface KitchenOrderItem {
+  id: string;
+  menuItemId: string;
+  name: string;
+  quantity: number;
+  itemPricePaise: number;
+  notes?: string;
+}
+
+export interface KitchenOrder {
+  id: string;
+  orderNumber: string;
+  restaurantId: string;
+  fulfilmentType: FulfilmentType;
+  status: OrderStatus;
+  subtotalPaise: number;
+  taxPaise: number;
+  deliveryFeePaise: number;
+  totalAmountPaise: number;
+  pickupCode?: string;
+  rejectionReason?: string;
+  estimatedReadyAt?: string;
+  createdAt: string;
+  items: KitchenOrderItem[];
+  user?: {
+    id: string;
+    phone?: string;
+    email?: string;
+    profile?: {
+      firstName?: string;
+      lastName?: string;
+    };
+  };
+  deliveryDetail?: {
+    address?: {
+      addressLine1: string;
+      landmark?: string;
+      pinCode: string;
+      city: string;
+    };
+    contactPhone?: string;
+    instructions?: string;
+  };
+  statusEvents?: Array<{
+    id: string;
+    previousStatus: OrderStatus;
+    newStatus: OrderStatus;
+    createdAt: string;
+    notes?: string;
+  }>;
+}
+
+export class OrderApiClient {
+  private static getHeaders(token?: string) {
+    return {
+      'Content-Type': 'application/json',
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    };
+  }
+
+  static async fetchOrders(
+    restaurantId: string,
+    status?: OrderStatus,
+    fulfilmentType?: FulfilmentType,
+    token?: string,
+  ): Promise<KitchenOrder[]> {
+    const url = new URL(`${API_BASE_URL}/restaurants/${restaurantId}/orders`);
+    if (status) url.searchParams.append('status', status);
+    if (fulfilmentType) url.searchParams.append('fulfilmentType', fulfilmentType);
+
+    const res = await fetch(url.toString(), {
+      headers: this.getHeaders(token),
+    });
+    const json = await res.json();
+    if (!res.ok) throw new Error(json.message || 'Failed to fetch restaurant orders');
+    return json.data || json || [];
+  }
+
+  static async acceptOrder(
+    restaurantId: string,
+    orderId: string,
+    estimatedReadyMinutes?: number,
+    token?: string,
+  ): Promise<KitchenOrder> {
+    const res = await fetch(`${API_BASE_URL}/restaurants/${restaurantId}/orders/${orderId}/accept`, {
+      method: 'POST',
+      headers: this.getHeaders(token),
+      body: JSON.stringify({ estimatedReadyMinutes }),
+    });
+    const json = await res.json();
+    if (!res.ok) throw new Error(json.message || 'Failed to accept order');
+    return json.data || json;
+  }
+
+  static async rejectOrder(
+    restaurantId: string,
+    orderId: string,
+    reason: string,
+    token?: string,
+  ): Promise<KitchenOrder> {
+    const res = await fetch(`${API_BASE_URL}/restaurants/${restaurantId}/orders/${orderId}/reject`, {
+      method: 'POST',
+      headers: this.getHeaders(token),
+      body: JSON.stringify({ reason }),
+    });
+    const json = await res.json();
+    if (!res.ok) throw new Error(json.message || 'Failed to reject order');
+    return json.data || json;
+  }
+
+  static async updateStatus(
+    restaurantId: string,
+    orderId: string,
+    status: OrderStatus,
+    token?: string,
+  ): Promise<KitchenOrder> {
+    const res = await fetch(`${API_BASE_URL}/restaurants/${restaurantId}/orders/${orderId}/status`, {
+      method: 'PATCH',
+      headers: this.getHeaders(token),
+      body: JSON.stringify({ status }),
+    });
+    const json = await res.json();
+    if (!res.ok) throw new Error(json.message || 'Failed to update order status');
+    return json.data || json;
+  }
+}
+
+export class AuthApiClient {
+  static async login(email: string, password: string): Promise<{ accessToken: string; user: any }> {
+    const res = await fetch(`${API_BASE_URL}/auth/email/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email, password }),
+    });
+    const json = await res.json();
+    if (!res.ok) throw new Error(json.message || 'Invalid email or password');
+    return json.data || json;
+  }
+}
+
+export interface TableQrInfo {
+  tableId: string;
+  tableNumber: string;
+  seatingCapacity: number;
+  isActive: boolean;
+  hasActiveToken: boolean;
+  activeTokenHash: string | null;
+  generatedAt: string | null;
+}
+
+export class TableQrApiClient {
+  private static getHeaders(token?: string) {
+    return {
+      'Content-Type': 'application/json',
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    };
+  }
+
+  static async fetchTables(restaurantId: string, token?: string): Promise<TableQrInfo[]> {
+    const res = await fetch(`${API_BASE_URL}/restaurants/${restaurantId}/tables`, {
+      headers: this.getHeaders(token),
+    });
+    const json = await res.json();
+    if (!res.ok) throw new Error(json.message || 'Failed to fetch restaurant tables');
+    return json.data || json || [];
+  }
+
+  static async fetchTableQrStatus(restaurantId: string, tableId: string, token?: string) {
+    const res = await fetch(`${API_BASE_URL}/restaurants/${restaurantId}/tables/${tableId}/qr/status`, {
+      headers: this.getHeaders(token),
+    });
+    const json = await res.json();
+    if (!res.ok) throw new Error(json.message || 'Failed to fetch table QR status');
+    return json.data || json;
+  }
+
+  static async generateTableQr(restaurantId: string, tableId: string, token?: string) {
+    const res = await fetch(`${API_BASE_URL}/restaurants/${restaurantId}/tables/${tableId}/qr/generate`, {
+      method: 'POST',
+      headers: this.getHeaders(token),
+    });
+    const json = await res.json();
+    if (!res.ok) throw new Error(json.message || 'Failed to generate table QR token');
+    return json.data || json;
+  }
+
+  static async revokeTableQr(restaurantId: string, tableId: string, token?: string) {
+    const res = await fetch(`${API_BASE_URL}/restaurants/${restaurantId}/tables/${tableId}/qr/revoke`, {
+      method: 'POST',
+      headers: this.getHeaders(token),
+    });
+    const json = await res.json();
+    if (!res.ok) throw new Error(json.message || 'Failed to revoke table QR tokens');
+    return json.data || json;
+  }
+}
+
+
+

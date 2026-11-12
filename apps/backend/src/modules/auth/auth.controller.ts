@@ -14,6 +14,7 @@ import { Public } from './decorators/public.decorator';
 import { CurrentUser } from './decorators/current-user.decorator';
 import { JwtAuthGuard } from './guards/jwt-auth.guard';
 import { SendPhoneOtpDto, VerifyPhoneOtpDto } from './dto/phone-otp.dto';
+import { GoogleAuthDto } from './dto/google-auth.dto';
 import {
   RegisterEmailDto,
   LoginEmailDto,
@@ -50,6 +51,15 @@ export class AuthController {
   @ApiResponse({ status: 200, description: 'Authenticated successfully' })
   async verifyPhoneOtp(@Body() dto: VerifyPhoneOtpDto, @Req() req: Request) {
     return this.authService.verifyPhoneOtp(dto, req.headers['user-agent'], req.ip);
+  }
+
+  @Public()
+  @Post('google')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Authenticate or register customer with Google OAuth ID token' })
+  @ApiResponse({ status: 200, description: 'Authenticated successfully with Google' })
+  async loginWithGoogle(@Body() dto: GoogleAuthDto, @Req() req: Request) {
+    return this.authService.loginWithGoogle(dto, req.headers['user-agent'], req.ip);
   }
 
   @Public()

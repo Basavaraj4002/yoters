@@ -626,29 +626,18 @@ class CartScreen extends StatelessWidget {
                 if (auth.addresses.isEmpty) ...[
                   const Text('No saved addresses found.'),
                   const SizedBox(height: 10),
-                  ElevatedButton(
-                    onPressed: () async {
+                  ElevatedButton.icon(
+                    onPressed: () {
                       Navigator.pop(ctx);
-                      final newAddr = await auth.addAddress(
-                        label: 'Home',
-                        addressLine1: '42, 100 Feet Rd, Indiranagar',
-                        city: 'Bengaluru',
-                        state: 'Karnataka',
-                        postalCode: '560038',
-                        isDefault: true,
-                      );
-                      if (newAddr != null && context.mounted) {
-                        AppStateScope.of(context)
-                            .cart
-                            .setAddressId(group.restaurantId, newAddr.id);
-                      }
+                      _showAddAddressDialog(context, group, auth);
                     },
-                    child: const Text('Add Indiranagar Address'),
+                    icon: const Icon(Icons.add, size: 18),
+                    label: const Text('Add New Delivery Address'),
                   ),
-                ] else
+                ] else ...[
                   ...auth.addresses.map<Widget>((addr) => ListTile(
-                        leading: const Icon(Icons.location_on),
-                        title: Text(addr.label),
+                        leading: const Icon(Icons.location_on, color: AppColors.primary),
+                        title: Text(addr.label, style: const TextStyle(fontWeight: FontWeight.w600)),
                         subtitle: Text(addr.formattedAddress),
                         onTap: () {
                           AppStateScope.of(context)
@@ -657,11 +646,120 @@ class CartScreen extends StatelessWidget {
                           Navigator.pop(ctx);
                         },
                       )),
+                  const Divider(height: 16),
+                  TextButton.icon(
+                    onPressed: () {
+                      Navigator.pop(ctx);
+                      _showAddAddressDialog(context, group, auth);
+                    },
+                    icon: const Icon(Icons.add, size: 16),
+                    label: const Text('Add Another Address'),
+                  ),
+                ],
               ],
             ),
           ),
         );
       },
+    );
+  }
+
+  void _showAddAddressDialog(
+    BuildContext context,
+    RestaurantCartGroup group,
+    dynamic auth,
+  ) {
+    final line1Controller = TextEditingController();
+    final landmarkController = TextEditingController();
+    final postalCodeController = TextEditingController();
+    String selectedLabel = 'Home';
+
+    showDialog(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (dialogCtx, setDialogState) => AlertDialog(
+          title: const Text('Add Delivery Address', style: TextStyle(fontWeight: FontWeight.w700)),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                DropdownButtonFormField<String>(
+                  value: selectedLabel,
+                  decoration: const InputDecoration(labelText: 'Address Label'),
+                  items: const [
+                    DropdownMenuItem(value: 'Home', child: Text('Home')),
+                    DropdownMenuItem(value: 'Work', child: Text('Work')),
+                    DropdownMenuItem(value: 'Other', child: Text('Other')),
+                  ],
+                  onChanged: (val) {
+                    if (val != null) setDialogState(() => selectedLabel = val);
+                  },
+                ),
+                const SizedBox(height: 10),
+                TextField(
+                  controller: line1Controller,
+                  decoration: const InputDecoration(
+                    labelText: 'House / Flat / Street Name',
+                    hintText: 'e.g. 12, 4th Cross, 80 Feet Road',
+                  ),
+                ),
+                const SizedBox(height: 10),
+                TextField(
+                  controller: landmarkController,
+                  decoration: const InputDecoration(
+                    labelText: 'Landmark (Optional)',
+                    hintText: 'Near Metro Station',
+                  ),
+                ),
+                const SizedBox(height: 10),
+                TextField(
+                  controller: postalCodeController,
+                  keyboardType: TextInputType.number,
+                  maxLength: 6,
+                  decoration: const InputDecoration(
+                    labelText: 'PIN Code',
+                    hintText: '560038',
+                    counterText: '',
+                  ),
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('Cancel'),
+            ),
+            ElevatedButton(
+              onPressed: () async {
+                final line1 = line1Controller.text.trim();
+                final pin = postalCodeController.text.trim();
+                if (line1.isEmpty || pin.isEmpty) return;
+
+                Navigator.pop(ctx);
+                final newAddr = await auth.addAddress(
+                  label: selectedLabel,
+                  addressLine1: line1,
+                  landmark: landmarkController.text.trim().isNotEmpty
+                      ? landmarkController.text.trim()
+                      : null,
+                  city: 'Bengaluru',
+                  state: 'Karnataka',
+                  postalCode: pin,
+                  isDefault: true,
+                );
+
+                if (newAddr != null && context.mounted) {
+                  AppStateScope.of(context)
+                      .cart
+                      .setAddressId(group.restaurantId, newAddr.id);
+                }
+              },
+              child: const Text('Save Address'),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }

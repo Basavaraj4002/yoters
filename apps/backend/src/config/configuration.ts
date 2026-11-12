@@ -28,5 +28,57 @@ export default () => ({
     keySecret: process.env.RAZORPAY_KEY_SECRET || 'rzp_test_placeholderSecret',
     webhookSecret: process.env.RAZORPAY_WEBHOOK_SECRET || 'rzp_test_webhook_secret',
   },
-});
 
+  google: {
+    clientId: process.env.GOOGLE_CLIENT_ID || '',
+    clientSecret: process.env.GOOGLE_CLIENT_SECRET || '',
+  },
+
+  sms: {
+    provider: process.env.SMS_PROVIDER || 'mock',
+    apiKey: process.env.SMS_API_KEY || '',
+    senderId: process.env.SMS_SENDER_ID || 'YOTERS',
+    twilio: {
+      accountSid: process.env.TWILIO_ACCOUNT_SID || '',
+      authToken: process.env.TWILIO_AUTH_TOKEN || '',
+      phoneNumber: process.env.TWILIO_PHONE_NUMBER || '',
+    },
+  },
+
+  email: {
+    provider: process.env.EMAIL_PROVIDER || 'mock',
+    apiKey: process.env.EMAIL_API_KEY || '',
+    from: process.env.EMAIL_FROM || 'YOTERS <noreply@yoters.com>',
+    smtp: {
+      host: process.env.SMTP_HOST || '',
+      port: parseInt(process.env.SMTP_PORT || '587', 10),
+      user: process.env.SMTP_USER || '',
+      pass: process.env.SMTP_PASS || '',
+    },
+  },
+
+  notifications: {
+    firebase: {
+      projectId: process.env.FIREBASE_PROJECT_ID || '',
+      clientEmail: process.env.FIREBASE_CLIENT_EMAIL || '',
+      privateKey: process.env.FIREBASE_PRIVATE_KEY || '',
+    },
+  },
+
+  location: {
+    provider: process.env.GEOCODING_PROVIDER || 'osm',
+    googleMapsApiKey: process.env.GOOGLE_MAPS_API_KEY || '',
+  },
+
+  storage: {
+    driver: process.env.STORAGE_DRIVER || 'local',
+    localPath: process.env.STORAGE_LOCAL_PATH || './uploads',
+    s3: {
+      endpoint: process.env.S3_ENDPOINT || '',
+      region: process.env.S3_REGION || 'ap-south-1',
+      bucket: process.env.S3_BUCKET_NAME || '',
+      accessKeyId: process.env.AWS_ACCESS_KEY_ID || '',
+      secretAccessKey: process.env.AWS_SECRET_ACCESS_KEY || '',
+    },
+  },
+});

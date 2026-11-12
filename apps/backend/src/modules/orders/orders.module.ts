@@ -2,12 +2,14 @@ import { Module } from '@nestjs/common';
 import { DatabaseModule } from '../database/database.module';
 import { AuditModule } from '../audit/audit.module';
 import { AuthModule } from '../auth/auth.module';
+import { PaymentsModule } from '../payments/payments.module';
 import { OrdersController } from './orders.controller';
+import { RestaurantOrdersController } from './restaurant-orders.controller';
 import { OrdersService } from './orders.service';
 
 @Module({
-  imports: [DatabaseModule, AuditModule, AuthModule],
-  controllers: [OrdersController],
+  imports: [DatabaseModule, AuditModule, AuthModule, PaymentsModule],
+  controllers: [OrdersController, RestaurantOrdersController],
   providers: [OrdersService],
   exports: [OrdersService],
 })

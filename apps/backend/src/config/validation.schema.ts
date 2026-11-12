@@ -22,13 +22,47 @@ export const environmentValidationSchema = Joi.object({
   JWT_REFRESH_EXPIRES_IN: Joi.string().default('30d'),
   QR_SIGNING_SECRET: Joi.string().min(16).default('yoters_dev_qr_signing_secret_key_12345'),
 
-  // Payment Gateway
+  // Payment Gateway (Razorpay)
   RAZORPAY_KEY_ID: Joi.string().default('rzp_test_placeholderKey'),
   RAZORPAY_KEY_SECRET: Joi.string().default('rzp_test_placeholderSecret'),
   RAZORPAY_WEBHOOK_SECRET: Joi.string().default('rzp_test_webhook_secret'),
 
-  // External services
-  SMS_PROVIDER: Joi.string().valid('mock', 'twilio', 'msg91').default('mock'),
-  STORAGE_DRIVER: Joi.string().valid('local', 's3').default('local'),
-});
+  // Google OAuth
+  GOOGLE_CLIENT_ID: Joi.string().allow('').default(''),
+  GOOGLE_CLIENT_SECRET: Joi.string().allow('').default(''),
 
+  // SMS Provider
+  SMS_PROVIDER: Joi.string().valid('mock', 'twilio', 'msg91').default('mock'),
+  SMS_API_KEY: Joi.string().allow('').default(''),
+  SMS_SENDER_ID: Joi.string().allow('').default('YOTERS'),
+  TWILIO_ACCOUNT_SID: Joi.string().allow('').default(''),
+  TWILIO_AUTH_TOKEN: Joi.string().allow('').default(''),
+  TWILIO_PHONE_NUMBER: Joi.string().allow('').default(''),
+
+  // Email Provider
+  EMAIL_PROVIDER: Joi.string().valid('mock', 'resend', 'smtp').default('mock'),
+  EMAIL_API_KEY: Joi.string().allow('').default(''),
+  EMAIL_FROM: Joi.string().default('YOTERS <noreply@yoters.com>'),
+  SMTP_HOST: Joi.string().allow('').default(''),
+  SMTP_PORT: Joi.number().default(587),
+  SMTP_USER: Joi.string().allow('').default(''),
+  SMTP_PASS: Joi.string().allow('').default(''),
+
+  // Push Notifications (Firebase)
+  FIREBASE_PROJECT_ID: Joi.string().allow('').default(''),
+  FIREBASE_CLIENT_EMAIL: Joi.string().allow('').default(''),
+  FIREBASE_PRIVATE_KEY: Joi.string().allow('').default(''),
+
+  // Location & Geocoding
+  GEOCODING_PROVIDER: Joi.string().valid('osm', 'google').default('osm'),
+  GOOGLE_MAPS_API_KEY: Joi.string().allow('').default(''),
+
+  // File Storage
+  STORAGE_DRIVER: Joi.string().valid('local', 's3').default('local'),
+  STORAGE_LOCAL_PATH: Joi.string().default('./uploads'),
+  S3_ENDPOINT: Joi.string().allow('').default(''),
+  S3_REGION: Joi.string().default('ap-south-1'),
+  S3_BUCKET_NAME: Joi.string().allow('').default(''),
+  AWS_ACCESS_KEY_ID: Joi.string().allow('').default(''),
+  AWS_SECRET_ACCESS_KEY: Joi.string().allow('').default(''),
+});

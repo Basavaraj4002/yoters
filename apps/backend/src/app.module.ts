@@ -14,6 +14,9 @@ import { MenuModule } from './modules/menu/menu.module';
 import { AdminModule } from './modules/admin/admin.module';
 import { CheckoutModule } from './modules/checkout/checkout.module';
 import { OrdersModule } from './modules/orders/orders.module';
+import { PaymentsModule } from './modules/payments/payments.module';
+import { QrModule } from './modules/qr/qr.module';
+import { NotificationsModule } from './modules/notifications/notifications.module';
 
 @Module({
   imports: [
@@ -36,6 +39,9 @@ import { OrdersModule } from './modules/orders/orders.module';
     AdminModule,
     CheckoutModule,
     OrdersModule,
+    PaymentsModule,
+    QrModule,
+    NotificationsModule,
     HealthModule,
   ],
 })

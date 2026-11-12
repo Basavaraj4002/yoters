@@ -10,8 +10,11 @@ import { RolesGuard } from './guards/roles.guard';
 import { TenantGuard } from './guards/tenant.guard';
 import { SMS_PROVIDER_TOKEN } from './interfaces/sms-provider.interface';
 import { EMAIL_PROVIDER_TOKEN } from './interfaces/email-provider.interface';
+import { GOOGLE_AUTH_VERIFIER_TOKEN } from './interfaces/google-auth-verifier.interface';
 import { MockSmsProvider } from './adapters/mock-sms.provider';
 import { MockEmailProvider } from './adapters/mock-email.provider';
+import { ResendEmailProvider } from './adapters/resend-email.provider';
+import { GoogleAuthVerifier } from './adapters/google-auth.verifier';
 
 @Module({
   imports: [
@@ -39,7 +42,22 @@ import { MockEmailProvider } from './adapters/mock-email.provider';
     },
     {
       provide: EMAIL_PROVIDER_TOKEN,
-      useClass: MockEmailProvider,
+      inject: [ConfigService],
+      useFactory: (config: ConfigService) => {
+        const provider = config.get<string>('email.provider', 'mock');
+        const isProd =
+          config.get<string>('environment') === 'production' ||
+          process.env.NODE_ENV === 'production';
+
+        if (provider === 'resend' || (isProd && provider !== 'mock')) {
+          return new ResendEmailProvider(config);
+        }
+        return new MockEmailProvider(config);
+      },
+    },
+    {
+      provide: GOOGLE_AUTH_VERIFIER_TOKEN,
+      useClass: GoogleAuthVerifier,
     },
   ],
   exports: [AuthService, JwtAuthGuard, RolesGuard, TenantGuard, PassportModule, JwtModule],

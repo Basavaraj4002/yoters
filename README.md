@@ -89,3 +89,46 @@ Comprehensive engineering specifications are located under `/docs`:
 3. **Decoupled State Machines:** Order fulfilment state is strictly isolated from financial payment state.
 4. **Tenant Isolation:** Restaurant managers and staff can only access and modify data belonging to their verified `restaurant_id`.
 5. **No Fake Stubs:** Non-functional buttons, fake placeholders, or unverified mock data are strictly prohibited in completed deliverables.
+
+---
+
+## 6. Running & Testing
+
+### 6.1 Backend API
+```bash
+# Run unit & controller test suite (11 suites, 69 tests)
+npm run test --workspace=@yoters/backend
+
+# Production build
+npm run build --workspace=@yoters/backend
+
+# Development server
+npm run dev --workspace=@yoters/backend
+```
+
+### 6.2 Customer Mobile Application (Flutter)
+```bash
+cd apps/customer-app
+
+# Run all unit & widget tests (14 tests)
+flutter test
+
+# Static code analysis
+flutter analyze
+```
+
+### 6.3 Web Applications (Next.js 14)
+```bash
+# Restaurant Operations Portal (KDS & Menu)
+npm run build --workspace=@yoters/restaurant-dashboard
+npm run dev --workspace=@yoters/restaurant-dashboard    # Port 3001
+
+# Platform Admin Portal (KYC & Audit)
+npm run build --workspace=@yoters/admin-dashboard
+npm run dev --workspace=@yoters/admin-dashboard          # Port 3002
+
+# Dine-In QR Ordering Web Client
+npm run build --workspace=@yoters/qr-ordering-web
+npm run dev --workspace=@yoters/qr-ordering-web         # Port 3003
+```
+

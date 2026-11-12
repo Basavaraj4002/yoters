@@ -47,6 +47,10 @@ export class ChildOrderInputDto {
   @IsUUID()
   tableId?: string;
 
+  @ApiPropertyOptional({ description: 'Cryptographically signed QR token required for QR dine-in ordering channel' })
+  @IsOptional()
+  qrToken?: string;
+
   @ApiProperty({ type: [CheckoutItemInputDto] })
   @IsArray()
   @ArrayNotEmpty()
@@ -55,7 +59,18 @@ export class ChildOrderInputDto {
   items: CheckoutItemInputDto[];
 }
 
+export enum OrderingChannel {
+  QR_WEB = 'QR_WEB',
+  CUSTOMER_MOBILE_APP = 'CUSTOMER_MOBILE_APP',
+  DIRECT_API = 'DIRECT_API',
+}
+
 export class CreateCheckoutDto {
+  @ApiPropertyOptional({ enum: OrderingChannel, example: OrderingChannel.CUSTOMER_MOBILE_APP })
+  @IsOptional()
+  @IsEnum(OrderingChannel)
+  channel?: OrderingChannel;
+
   @ApiProperty({ enum: PaymentMethod, example: PaymentMethod.CASH })
   @IsNotEmpty()
   @IsEnum(PaymentMethod)

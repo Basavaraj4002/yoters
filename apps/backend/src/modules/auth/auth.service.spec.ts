@@ -14,6 +14,7 @@ import { PrismaService } from '../database/prisma.service';
 import { AuditService } from '../audit/audit.service';
 import { SMS_PROVIDER_TOKEN } from './interfaces/sms-provider.interface';
 import { EMAIL_PROVIDER_TOKEN } from './interfaces/email-provider.interface';
+import { GOOGLE_AUTH_VERIFIER_TOKEN } from './interfaces/google-auth-verifier.interface';
 import { UserRole, UserStatus, VerificationType } from '@prisma/client';
 
 describe('AuthService', () => {
@@ -56,6 +57,17 @@ describe('AuthService', () => {
       sendTransactionalEmail: jest.fn().mockResolvedValue(true),
     };
 
+    const googleVerifier = {
+      verifyIdToken: jest.fn().mockResolvedValue({
+        email: 'customer@gmail.com',
+        emailVerified: true,
+        givenName: 'John',
+        familyName: 'Doe',
+        picture: 'https://avatar.url',
+        sub: 'google_123',
+      }),
+    };
+
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         AuthService,
@@ -76,6 +88,7 @@ describe('AuthService', () => {
         },
         { provide: SMS_PROVIDER_TOKEN, useValue: smsProvider },
         { provide: EMAIL_PROVIDER_TOKEN, useValue: emailProvider },
+        { provide: GOOGLE_AUTH_VERIFIER_TOKEN, useValue: googleVerifier },
       ],
     }).compile();
 
@@ -201,6 +214,50 @@ describe('AuthService', () => {
       await expect(
         service.requestLinkPhone('my-user-id', { phone: '+919876543210' }),
       ).rejects.toThrow(ConflictException);
+    });
+  });
+
+  describe('Google OAuth Login', () => {
+    it('creates a new customer account when logging in with a new Google email', async () => {
+      prisma.user.findUnique.mockResolvedValue(null);
+      prisma.user.create.mockResolvedValue({
+        id: 'new-google-user',
+        email: 'customer@gmail.com',
+        role: UserRole.CUSTOMER,
+        status: UserStatus.ACTIVE,
+        profile: { firstName: 'John', lastName: 'Doe' },
+      });
+      prisma.userSession.create.mockResolvedValue({});
+
+      const result = await service.loginWithGoogle({ idToken: 'valid_google_token' });
+
+      expect(result.user.email).toEqual('customer@gmail.com');
+      expect(result.user.role).toEqual(UserRole.CUSTOMER);
+      expect(prisma.user.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({
+            email: 'customer@gmail.com',
+            emailVerified: true,
+          }),
+        }),
+      );
+    });
+
+    it('authenticates existing customer with Google email without creating duplicate', async () => {
+      prisma.user.findUnique.mockResolvedValue({
+        id: 'existing-google-user',
+        email: 'customer@gmail.com',
+        role: UserRole.CUSTOMER,
+        status: UserStatus.ACTIVE,
+        emailVerified: true,
+        profile: { firstName: 'Existing', lastName: 'Customer' },
+      });
+      prisma.userSession.create.mockResolvedValue({});
+
+      const result = await service.loginWithGoogle({ idToken: 'valid_google_token' });
+
+      expect(result.user.id).toEqual('existing-google-user');
+      expect(prisma.user.create).not.toHaveBeenCalled();
     });
   });
 });
