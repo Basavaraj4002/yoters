@@ -1,0 +1,72 @@
+name: YOTERS CI Pipeline
+
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+    branches: [main, develop]
+
+jobs:
+  validate:
+    name: Build, Lint & Test
+    runs-on: ubuntu-latest
+
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_DB: yoters
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: "1234"
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 5
+
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 5
+
+    steps:
+      - name: Checkout Codebase
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22.x
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: 'npm'
+
+      - name: Install Monorepo Dependencies
+        run: npm ci
+
+      - name: Type Check & Build Shared Packages
+        run: |
+          npm run build --workspace=@yoters/shared-types
+          npm run build --workspace=@yoters/api-contracts
+
+      - name: Generate Prisma Client
+        run: npm run prisma:generate --workspace=@yoters/backend
+        env:
+          DATABASE_URL: postgresql://postgres:1234@localhost:5432/yoters?schema=public
+
+      - name: Run Backend Unit Tests
+        run: npm run test --workspace=@yoters/backend
+        env:
+          NODE_ENV: test
+          DATABASE_URL: postgresql://postgres:1234@localhost:5432/yoters?schema=public
+          JWT_SECRET: test_jwt_secret_must_be_minimum_32_characters_long
+          QR_SIGNING_SECRET: test_qr_secret_key_minimum_32_characters
+
+      - name: Build Backend Application
+        run: npm run build --workspace=@yoters/backend
+

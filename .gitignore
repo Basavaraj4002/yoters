@@ -1,0 +1,51 @@
+# Dependencies
+node_modules/
+.pnpm-store/
+.dart_tool/
+
+# Environment and Secrets
+.env
+.env.local
+.env.*.local
+!.env.example
+!.env.development
+!.env.staging.template
+!.env.production.template
+
+# Builds and Output
+dist/
+build/
+.next/
+out/
+coverage/
+*.tsbuildinfo
+
+# Flutter & Dart
+.pub-cache/
+.pub/
+.dart_local/
+.dart_cache/
+apps/customer-app/.dart_cache/
+apps/customer-app/.dart_tool/
+apps/customer-app/build/
+apps/customer-app/.flutter-plugins
+apps/customer-app/.flutter-plugins-dependencies
+
+# Logs
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+logs/
+*.log
+
+# IDE and OS
+.idea/
+.vscode/
+*.swp
+*.swo
+.DS_Store
+Thumbs.db
+
+# Docker / Local DB Volumes
+pgdata/

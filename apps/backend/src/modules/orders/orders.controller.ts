@@ -1,0 +1,53 @@
+import {
+  Controller,
+  Get,
+  Post,
+  Param,
+  Req,
+  UseGuards,
+  HttpCode,
+  HttpStatus,
+} from '@nestjs/common';
+import { ApiTags, ApiOperation, ApiResponse, ApiBearerAuth } from '@nestjs/swagger';
+import { Request } from 'express';
+import { OrdersService } from './orders.service';
+import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+import { CurrentUser } from '../auth/decorators/current-user.decorator';
+
+@ApiTags('Customer Orders')
+@ApiBearerAuth('access-token')
+@UseGuards(JwtAuthGuard)
+@Controller('orders')
+export class OrdersController {
+  constructor(private readonly ordersService: OrdersService) {}
+
+  @Get('my-orders')
+  @ApiOperation({ summary: 'Get current customer child orders with restaurant details' })
+  @ApiResponse({ status: 200, description: 'Child orders retrieved successfully' })
+  async getMyOrders(@CurrentUser('id') userId: string) {
+    return this.ordersService.getMyOrders(userId);
+  }
+
+  @Get(':id')
+  @ApiOperation({ summary: 'Get single order tracking details with status timeline' })
+  @ApiResponse({ status: 200, description: 'Order details with status events' })
+  async getOrderById(
+    @Param('id') orderId: string,
+    @CurrentUser('id') userId: string,
+  ) {
+    return this.ordersService.getOrderById(orderId, userId);
+  }
+
+  @Post(':id/cancel')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Cancel order before restaurant acceptance' })
+  @ApiResponse({ status: 200, description: 'Order cancelled successfully' })
+  async cancelOrder(
+    @Param('id') orderId: string,
+    @CurrentUser('id') userId: string,
+    @Req() req: Request,
+  ) {
+    return this.ordersService.cancelOrder(orderId, userId, req.ip);
+  }
+}
+

@@ -1,0 +1,270 @@
+import 'package:flutter/material.dart';
+import '../core/theme/app_theme.dart';
+import 'cart_model.dart';
+
+enum OrderStatus {
+  placed,
+  accepted,
+  preparing,
+  readyForPickup,
+  outForDelivery,
+  served,
+  delivered,
+  cancelledByCustomer,
+  rejectedByRestaurant;
+
+  static OrderStatus fromString(String? value) {
+    switch (value?.toUpperCase()) {
+      case 'ACCEPTED':
+        return OrderStatus.accepted;
+      case 'PREPARING':
+        return OrderStatus.preparing;
+      case 'READY_FOR_PICKUP':
+        return OrderStatus.readyForPickup;
+      case 'OUT_FOR_DELIVERY':
+        return OrderStatus.outForDelivery;
+      case 'SERVED':
+        return OrderStatus.served;
+      case 'DELIVERED':
+        return OrderStatus.delivered;
+      case 'CANCELLED_BY_CUSTOMER':
+        return OrderStatus.cancelledByCustomer;
+      case 'REJECTED_BY_RESTAURANT':
+        return OrderStatus.rejectedByRestaurant;
+      case 'PLACED':
+      default:
+        return OrderStatus.placed;
+    }
+  }
+
+  String get label {
+    switch (this) {
+      case OrderStatus.placed:
+        return 'Order Placed';
+      case OrderStatus.accepted:
+        return 'Accepted by Kitchen';
+      case OrderStatus.preparing:
+        return 'Preparing Food';
+      case OrderStatus.readyForPickup:
+        return 'Ready for Pickup';
+      case OrderStatus.outForDelivery:
+        return 'Out for Delivery';
+      case OrderStatus.served:
+        return 'Served at Table';
+      case OrderStatus.delivered:
+        return 'Delivered';
+      case OrderStatus.cancelledByCustomer:
+        return 'Cancelled';
+      case OrderStatus.rejectedByRestaurant:
+        return 'Declined by Restaurant';
+    }
+  }
+
+  Color get color {
+    switch (this) {
+      case OrderStatus.placed:
+        return AppColors.info;
+      case OrderStatus.accepted:
+      case OrderStatus.preparing:
+        return AppColors.secondary;
+      case OrderStatus.readyForPickup:
+      case OrderStatus.outForDelivery:
+        return const Color(0xFF8B5CF6);
+      case OrderStatus.served:
+      case OrderStatus.delivered:
+        return AppColors.success;
+      case OrderStatus.cancelledByCustomer:
+      case OrderStatus.rejectedByRestaurant:
+        return AppColors.error;
+    }
+  }
+
+  bool get canCancel => this == OrderStatus.placed;
+  bool get isTerminal =>
+      this == OrderStatus.delivered ||
+      this == OrderStatus.served ||
+      this == OrderStatus.cancelledByCustomer ||
+      this == OrderStatus.rejectedByRestaurant;
+}
+
+class OrderItemModel {
+  final String id;
+  final String menuItemId;
+  final String itemName;
+  final int quantity;
+  final int unitPricePaise;
+  final int totalPricePaise;
+
+  OrderItemModel({
+    required this.id,
+    required this.menuItemId,
+    required this.itemName,
+    required this.quantity,
+    required this.unitPricePaise,
+    required this.totalPricePaise,
+  });
+
+  String get formattedTotal {
+    final double rupees = totalPricePaise / 100.0;
+    return '₹${rupees.toStringAsFixed(0)}';
+  }
+
+  factory OrderItemModel.fromJson(Map<String, dynamic> json) {
+    return OrderItemModel(
+      id: json['id'] as String? ?? '',
+      menuItemId: json['menuItemId'] as String? ?? '',
+      itemName: json['itemName'] as String? ?? '',
+      quantity: (json['quantity'] as num?)?.toInt() ?? 1,
+      unitPricePaise: (json['unitPricePaise'] as num?)?.toInt() ?? 0,
+      totalPricePaise: (json['totalPricePaise'] as num?)?.toInt() ?? 0,
+    );
+  }
+}
+
+class OrderStatusEvent {
+  final String id;
+  final String? previousStatus;
+  final String newStatus;
+  final String? notes;
+  final DateTime createdAt;
+
+  OrderStatusEvent({
+    required this.id,
+    this.previousStatus,
+    required this.newStatus,
+    this.notes,
+    required this.createdAt,
+  });
+
+  factory OrderStatusEvent.fromJson(Map<String, dynamic> json) {
+    return OrderStatusEvent(
+      id: json['id'] as String? ?? '',
+      previousStatus: json['previousStatus'] as String?,
+      newStatus: json['newStatus'] as String? ?? '',
+      notes: json['notes'] as String?,
+      createdAt: json['createdAt'] != null
+          ? DateTime.parse(json['createdAt'] as String)
+          : DateTime.now(),
+    );
+  }
+}
+
+class ChildOrderModel {
+  final String id;
+  final String? orderNumber;
+  final String checkoutId;
+  final String restaurantId;
+  final String restaurantName;
+  final OrderStatus status;
+  final FulfilmentType fulfilmentType;
+  final int totalAmountPaise;
+  final List<OrderItemModel> items;
+  final List<OrderStatusEvent> statusEvents;
+  final DateTime createdAt;
+
+  ChildOrderModel({
+    required this.id,
+    this.orderNumber,
+    required this.checkoutId,
+    required this.restaurantId,
+    required this.restaurantName,
+    required this.status,
+    required this.fulfilmentType,
+    required this.totalAmountPaise,
+    this.items = const [],
+    this.statusEvents = const [],
+    required this.createdAt,
+  });
+
+  String get formattedTotal {
+    final double rupees = totalAmountPaise / 100.0;
+    return '₹${rupees.toStringAsFixed(0)}';
+  }
+
+  factory ChildOrderModel.fromJson(Map<String, dynamic> json) {
+    String restName = 'Restaurant';
+    if (json['restaurant'] is Map) {
+      restName = json['restaurant']['name'] as String? ?? 'Restaurant';
+    }
+
+    List<OrderItemModel> parsedItems = [];
+    if (json['items'] is List) {
+      parsedItems = (json['items'] as List)
+          .map((i) => OrderItemModel.fromJson(i as Map<String, dynamic>))
+          .toList();
+    }
+
+    List<OrderStatusEvent> parsedEvents = [];
+    if (json['statusEvents'] is List) {
+      parsedEvents = (json['statusEvents'] as List)
+          .map((e) => OrderStatusEvent.fromJson(e as Map<String, dynamic>))
+          .toList();
+    }
+
+    return ChildOrderModel(
+      id: json['id'] as String? ?? '',
+      orderNumber: json['orderNumber'] as String?,
+      checkoutId: json['checkoutId'] as String? ?? '',
+      restaurantId: json['restaurantId'] as String? ?? '',
+      restaurantName: restName,
+      status: OrderStatus.fromString(json['status'] as String?),
+      fulfilmentType: FulfilmentType.fromString(json['fulfilmentType'] as String?),
+      totalAmountPaise: (json['totalAmountPaise'] as num?)?.toInt() ?? 0,
+      items: parsedItems,
+      statusEvents: parsedEvents,
+      createdAt: json['createdAt'] != null
+          ? DateTime.parse(json['createdAt'] as String)
+          : DateTime.now(),
+    );
+  }
+}
+
+class CheckoutModel {
+  final String id;
+  final String? checkoutNumber;
+  final String userId;
+  final int totalAmountPaise;
+  final String paymentStatus;
+  final String paymentMethod;
+  final List<ChildOrderModel> childOrders;
+  final DateTime createdAt;
+
+  CheckoutModel({
+    required this.id,
+    this.checkoutNumber,
+    required this.userId,
+    required this.totalAmountPaise,
+    required this.paymentStatus,
+    required this.paymentMethod,
+    this.childOrders = const [],
+    required this.createdAt,
+  });
+
+  String get formattedTotal {
+    final double rupees = totalAmountPaise / 100.0;
+    return '₹${rupees.toStringAsFixed(0)}';
+  }
+
+  factory CheckoutModel.fromJson(Map<String, dynamic> json) {
+    List<ChildOrderModel> orders = [];
+    if (json['orders'] is List) {
+      orders = (json['orders'] as List)
+          .map((o) => ChildOrderModel.fromJson(o as Map<String, dynamic>))
+          .toList();
+    }
+
+    return CheckoutModel(
+      id: json['id'] as String? ?? '',
+      checkoutNumber: json['checkoutNumber'] as String?,
+      userId: json['userId'] as String? ?? '',
+      totalAmountPaise: (json['totalAmountPaise'] as num?)?.toInt() ?? 0,
+      paymentStatus: json['paymentStatus'] as String? ?? 'PENDING',
+      paymentMethod: json['paymentMethod'] as String? ?? 'ONLINE',
+      childOrders: orders,
+      createdAt: json['createdAt'] != null
+          ? DateTime.parse(json['createdAt'] as String)
+          : DateTime.now(),
+    );
+  }
+}
+
