@@ -247,19 +247,23 @@ class CheckoutModel {
 
   factory CheckoutModel.fromJson(Map<String, dynamic> json) {
     List<ChildOrderModel> orders = [];
-    if (json['orders'] is List) {
-      orders = (json['orders'] as List)
+    final rawOrders = json['childOrders'] ?? json['orders'];
+    if (rawOrders is List) {
+      orders = rawOrders
           .map((o) => ChildOrderModel.fromJson(o as Map<String, dynamic>))
           .toList();
     }
 
+    final id = json['checkoutId'] as String? ?? json['id'] as String? ?? '';
+    final code = json['checkoutCode'] as String? ?? json['checkoutNumber'] as String?;
+
     return CheckoutModel(
-      id: json['id'] as String? ?? '',
-      checkoutNumber: json['checkoutNumber'] as String?,
+      id: id,
+      checkoutNumber: code,
       userId: json['userId'] as String? ?? '',
       totalAmountPaise: (json['totalAmountPaise'] as num?)?.toInt() ?? 0,
       paymentStatus: json['paymentStatus'] as String? ?? 'PENDING',
-      paymentMethod: json['paymentMethod'] as String? ?? 'ONLINE',
+      paymentMethod: json['paymentMethod'] as String? ?? 'ONLINE_RAZORPAY',
       childOrders: orders,
       createdAt: json['createdAt'] != null
           ? DateTime.parse(json['createdAt'] as String)

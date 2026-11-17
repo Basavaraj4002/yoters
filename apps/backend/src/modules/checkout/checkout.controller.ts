@@ -32,7 +32,9 @@ export class CheckoutController {
     @Body() dto: CreateCheckoutDto,
     @Req() req: Request,
   ) {
-    return this.checkoutService.createCheckout(userId, dto, req.ip);
+    const headerKey = req.headers['x-idempotency-key'] as string | undefined;
+    const idempotencyKey = headerKey || dto.idempotencyKey;
+    return this.checkoutService.createCheckout(userId, dto, req.ip, idempotencyKey);
   }
 
   @Get('my-checkouts')

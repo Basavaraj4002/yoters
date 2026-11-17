@@ -53,13 +53,17 @@ class CheckoutScreen extends StatelessWidget {
                               Row(
                                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                                 children: [
-                                  Text(
-                                    group.restaurantName,
-                                    style: const TextStyle(
-                                      fontWeight: FontWeight.w700,
-                                      fontSize: 14,
+                                  Expanded(
+                                    child: Text(
+                                      group.restaurantName,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: const TextStyle(
+                                        fontWeight: FontWeight.w700,
+                                        fontSize: 14,
+                                      ),
                                     ),
                                   ),
+                                  const SizedBox(width: 8),
                                   Container(
                                     padding: const EdgeInsets.symmetric(
                                         horizontal: 8, vertical: 2),
@@ -85,13 +89,17 @@ class CheckoutScreen extends StatelessWidget {
                                       mainAxisAlignment:
                                           MainAxisAlignment.spaceBetween,
                                       children: [
-                                        Text(
-                                          '${item.quantity}x ${item.menuItem.name}',
-                                          style: const TextStyle(
-                                            fontSize: 13,
-                                            color: AppColors.textSecondary,
+                                        Expanded(
+                                          child: Text(
+                                            '${item.quantity}x ${item.menuItem.name}',
+                                            overflow: TextOverflow.ellipsis,
+                                            style: const TextStyle(
+                                              fontSize: 13,
+                                              color: AppColors.textSecondary,
+                                            ),
                                           ),
                                         ),
+                                        const SizedBox(width: 8),
                                         Text(
                                           item.formattedTotal,
                                           style: const TextStyle(
@@ -205,7 +213,124 @@ class CheckoutScreen extends StatelessWidget {
                 ),
               ),
 
-              if (checkout.errorMessage != null) ...[
+              // Price Mismatch Warning Banner
+              if (checkout.lastValidationResult?.priceMismatchDetected == true) ...[
+                const SizedBox(height: 14),
+                Container(
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: Colors.amber.shade50,
+                    borderRadius: BorderRadius.circular(8),
+                    border: Border.all(color: Colors.amber.shade700),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Icon(Icons.price_change,
+                              size: 18, color: Colors.amber.shade800),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              'Item prices have updated in restaurant menus',
+                              style: TextStyle(
+                                color: Colors.amber.shade900,
+                                fontSize: 13,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 6),
+                      Text(
+                        'Some menu prices changed since you added them to your cart. Please accept updated prices to proceed.',
+                        style: TextStyle(
+                          color: Colors.amber.shade900,
+                          fontSize: 12,
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      ElevatedButton(
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: Colors.amber.shade800,
+                          foregroundColor: Colors.white,
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 12, vertical: 8),
+                          textStyle: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold),
+                        ),
+                        onPressed: () => checkout.applyAuthoritativePrices(cart),
+                        child: const Text('Accept Updated Prices'),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+
+              // Unavailable Items Warning Banner
+              if (checkout.lastValidationResult?.unavailableItems.isNotEmpty == true) ...[
+                const SizedBox(height: 14),
+                Container(
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: Colors.red.shade50,
+                    borderRadius: BorderRadius.circular(8),
+                    border: Border.all(color: AppColors.error),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Row(
+                        children: [
+                          Icon(Icons.remove_shopping_cart,
+                              size: 18, color: AppColors.error),
+                          SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              'Some items in your cart are currently unavailable',
+                              style: TextStyle(
+                                color: AppColors.error,
+                                fontSize: 13,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 6),
+                      ...checkout.lastValidationResult!.unavailableItems.map(
+                        (u) => Padding(
+                          padding: const EdgeInsets.only(bottom: 2),
+                          child: Text(
+                            '• ${u.name} (${u.reason == 'SOLD_OUT' ? 'Sold Out' : 'Discontinued'})',
+                            style: const TextStyle(
+                              fontSize: 12,
+                              color: AppColors.error,
+                            ),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      ElevatedButton(
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: AppColors.error,
+                          foregroundColor: Colors.white,
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 12, vertical: 8),
+                          textStyle: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold),
+                        ),
+                        onPressed: () => checkout.purgeUnavailableItems(cart),
+                        child: const Text('Remove Unavailable Items'),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+
+              if (checkout.errorMessage != null &&
+                  checkout.lastValidationResult?.priceMismatchDetected != true &&
+                  checkout.lastValidationResult?.unavailableItems.isNotEmpty != true) ...[
                 const SizedBox(height: 14),
                 Container(
                   padding: const EdgeInsets.all(12),

@@ -11,6 +11,7 @@ import { AuthModule } from './modules/auth/auth.module';
 import { UsersModule } from './modules/users/users.module';
 import { RestaurantsModule } from './modules/restaurants/restaurants.module';
 import { MenuModule } from './modules/menu/menu.module';
+import { CartModule } from './modules/cart/cart.module';
 import { AdminModule } from './modules/admin/admin.module';
 import { CheckoutModule } from './modules/checkout/checkout.module';
 import { OrdersModule } from './modules/orders/orders.module';
@@ -36,6 +37,7 @@ import { NotificationsModule } from './modules/notifications/notifications.modul
     UsersModule,
     RestaurantsModule,
     MenuModule,
+    CartModule,
     AdminModule,
     CheckoutModule,
     OrdersModule,

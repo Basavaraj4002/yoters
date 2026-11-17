@@ -3,6 +3,7 @@ import {
   Get,
   Post,
   Param,
+  Body,
   Req,
   UseGuards,
   HttpCode,
@@ -13,6 +14,7 @@ import { Request } from 'express';
 import { OrdersService } from './orders.service';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
+import { RecordCashCollectionDto } from './dto/restaurant-order.dto';
 
 @ApiTags('Customer Orders')
 @ApiBearerAuth('access-token')
@@ -48,6 +50,19 @@ export class OrdersController {
     @Req() req: Request,
   ) {
     return this.ordersService.cancelOrder(orderId, userId, req.ip);
+  }
+
+  @Post(':id/cash-collection')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Record cash collection for a child order by authorized staff' })
+  @ApiResponse({ status: 200, description: 'Cash collected successfully' })
+  async recordCashCollection(
+    @Param('id') orderId: string,
+    @CurrentUser('id') actorId: string,
+    @Body() dto: RecordCashCollectionDto,
+    @Req() req: Request,
+  ) {
+    return this.ordersService.recordCashCollection(orderId, actorId, dto, req.ip);
   }
 }
 

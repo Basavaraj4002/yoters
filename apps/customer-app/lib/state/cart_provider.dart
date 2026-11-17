@@ -136,5 +136,27 @@ class CartProvider extends ChangeNotifier {
       notifyListeners();
     }
   }
+
+  void updateItemPrice(String menuItemId, int newPricePaise) {
+    for (final group in _restaurantGroups.values) {
+      for (final item in group.items) {
+        if (item.menuItem.id == menuItemId) {
+          item.menuItem = item.menuItem.copyWith(basePricePaise: newPricePaise);
+        }
+      }
+    }
+    notifyListeners();
+  }
+
+  void removeUnavailableItems(List<String> menuItemIds) {
+    final set = menuItemIds.toSet();
+    for (final entry in _restaurantGroups.entries.toList()) {
+      entry.value.items.removeWhere((item) => set.contains(item.menuItem.id));
+      if (entry.value.items.isEmpty) {
+        _restaurantGroups.remove(entry.key);
+      }
+    }
+    notifyListeners();
+  }
 }
 

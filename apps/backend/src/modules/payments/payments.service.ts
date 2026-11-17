@@ -1,12 +1,14 @@
 import {
   Injectable,
   Inject,
+  Optional,
   NotFoundException,
   BadRequestException,
   UnauthorizedException,
   ConflictException,
   Logger,
 } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { PrismaService } from '../database/prisma.service';
 import { AuditService } from '../audit/audit.service';
 import {
@@ -25,6 +27,8 @@ export class PaymentsService {
     private readonly auditService: AuditService,
     @Inject(PAYMENT_GATEWAY_TOKEN)
     private readonly paymentGateway: IPaymentGateway,
+    @Optional()
+    private readonly configService?: ConfigService,
   ) {}
 
   async createPaymentOrder(checkoutId: string, userId: string) {
@@ -43,6 +47,17 @@ export class PaymentsService {
 
     if (checkout.payment?.status === PaymentStatus.CAPTURED) {
       throw new BadRequestException('Checkout has already been paid and captured');
+    }
+
+    // Reuse existing gateway order when the same checkout is retried (prevents duplicate gateway orders)
+    if (checkout.payment?.gatewayOrderId && checkout.payment.status === PaymentStatus.PENDING) {
+      this.logger.log(`Reusing existing pending gateway order ${checkout.payment.gatewayOrderId} for checkout ${checkoutId}`);
+      return {
+        gatewayOrderId: checkout.payment.gatewayOrderId,
+        amountPaise: checkout.totalAmountPaise,
+        currency: 'INR',
+        keyId: this.configService?.get<string>('razorpay.keyId') || 'rzp_test_placeholderKey',
+      };
     }
 
     const gatewayResult = await this.paymentGateway.createOrder({

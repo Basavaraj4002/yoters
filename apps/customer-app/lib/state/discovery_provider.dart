@@ -151,5 +151,21 @@ class DiscoveryProvider extends ChangeNotifier {
     if (_dietaryFilter == null) return items;
     return items.where((i) => i.dietaryType == _dietaryFilter).toList();
   }
+
+  void setRestaurantsForTesting(List<RestaurantModel> list) {
+    _restaurants = list;
+    _applyFilters();
+    notifyListeners();
+  }
+
+  void setMenuDetailsForTesting({
+    required RestaurantModel restaurant,
+    required List<MenuCategoryModel> categories,
+  }) {
+    _selectedRestaurant = restaurant;
+    _currentMenuCategories = categories;
+    _isLoadingMenu = false;
+    notifyListeners();
+  }
 }
 

@@ -48,4 +48,6 @@ logs/
 Thumbs.db
 
 # Docker / Local DB Volumes
+.pgdata_test/
+*.err.log
 pgdata/

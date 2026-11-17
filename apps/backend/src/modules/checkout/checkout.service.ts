@@ -4,18 +4,23 @@ import {
   BadRequestException,
   ConflictException,
   UnauthorizedException,
+  UnprocessableEntityException,
   Logger,
 } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { PrismaService } from '../database/prisma.service';
 import { MenuService } from '../menu/menu.service';
 import { AuditService } from '../audit/audit.service';
 import { QrService } from '../qr/qr.service';
+import { PaymentsService } from '../payments/payments.service';
+import { NotificationsService } from '../notifications/notifications.service';
 import { CreateCheckoutDto, OrderingChannel } from './dto/create-checkout.dto';
 import {
   PaymentMethod,
   PaymentStatus,
   CheckoutStatus,
   OrderStatus,
+  FulfilmentType,
 } from '@prisma/client';
 import * as crypto from 'crypto';
 
@@ -28,6 +33,9 @@ export class CheckoutService {
     private readonly menuService: MenuService,
     private readonly auditService: AuditService,
     private readonly qrService: QrService,
+    private readonly paymentsService: PaymentsService,
+    private readonly configService: ConfigService,
+    private readonly notificationsService: NotificationsService,
   ) {}
 
   private generateCode(prefix: string): string {
@@ -35,16 +43,147 @@ export class CheckoutService {
     return `${prefix}-${Date.now().toString().slice(-4)}-${randomHex}`;
   }
 
-  async createCheckout(userId: string, dto: CreateCheckoutDto, ipAddress?: string) {
-    if (!dto.childOrders || dto.childOrders.length === 0) {
+  /**
+   * Deterministically computes a SHA-256 request fingerprint across all checkout-affecting fields.
+   */
+  computeRequestFingerprint(dto: CreateCheckoutDto): string {
+    const childOrders = dto.childOrders || dto.orders || [];
+    const normalizedOrders = childOrders.map((co) => ({
+      restaurantId: co.restaurantId,
+      fulfilmentType: co.fulfilmentType,
+      addressId: co.addressId || null,
+      tableId: co.tableId || null,
+      qrToken: co.qrToken ? crypto.createHash('sha256').update(co.qrToken).digest('hex') : null,
+      items: (co.items || [])
+        .map((i) => ({ menuItemId: i.menuItemId, quantity: i.quantity }))
+        .sort((a, b) => a.menuItemId.localeCompare(b.menuItemId)),
+    })).sort((a, b) => a.restaurantId.localeCompare(b.restaurantId));
+
+    const normalizedPayload = {
+      paymentMethod: dto.paymentMethod,
+      channel: dto.channel || OrderingChannel.DIRECT_API,
+      childOrders: normalizedOrders,
+    };
+
+    return crypto.createHash('sha256').update(JSON.stringify(normalizedPayload)).digest('hex');
+  }
+
+  /**
+   * Computes the great-circle distance between two GPS coordinates using the Haversine formula.
+   * Uses straight-line distance without applying an arbitrary road multiplier.
+   */
+  calculateHaversineDistanceKm(lat1: number, lon1: number, lat2: number, lon2: number): number {
+    const toRad = (deg: number) => (deg * Math.PI) / 180;
+    const R = 6371; // Earth mean radius in kilometers
+    const dLat = toRad(lat2 - lat1);
+    const dLon = toRad(lon2 - lon1);
+    const a =
+      Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+      Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLon / 2) * Math.sin(dLon / 2);
+    const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+    return Number((R * c).toFixed(2));
+  }
+
+  private formatCheckoutResponse(
+    checkout: any,
+    payment: any,
+    orders: any[],
+    gatewayOrder?: any,
+  ) {
+    return {
+      id: checkout.id,
+      checkoutId: checkout.id,
+      checkoutCode: checkout.checkoutCode,
+      totalAmountPaise: checkout.totalAmountPaise,
+      totalTaxPaise: checkout.totalTaxPaise,
+      totalDeliveryFeePaise: checkout.totalDeliveryFeePaise,
+      formattedTotal: `₹${(checkout.totalAmountPaise / 100).toFixed(2)}`,
+      paymentMethod: checkout.paymentMethod,
+      paymentStatus: payment?.status || PaymentStatus.PENDING,
+      orders: orders || [],
+      childOrders: orders || [],
+      ...(gatewayOrder ? { gatewayOrder } : {}),
+    };
+  }
+
+  async createCheckout(
+    userId: string,
+    dto: CreateCheckoutDto,
+    ipAddress?: string,
+    explicitIdempotencyKey?: string,
+  ) {
+    const childOrders = dto.childOrders || dto.orders;
+    if (!childOrders || childOrders.length === 0) {
       throw new BadRequestException('Checkout must contain at least one restaurant order');
     }
 
-    // 1. Validate all restaurants and snapshot items
+    const idempotencyKey = explicitIdempotencyKey || dto.idempotencyKey;
+    const requestFingerprint = this.computeRequestFingerprint(dto);
+
+    // 1. Database-enforced idempotency check: scope lookup to user
+    if (idempotencyKey) {
+      const existing = await this.prisma.checkout.findUnique({
+        where: {
+          userId_idempotencyKey: {
+            userId,
+            idempotencyKey,
+          },
+        },
+        include: {
+          payment: true,
+          orders: {
+            include: {
+              restaurant: { select: { id: true, name: true, slug: true } },
+              table: { select: { id: true, tableNumber: true, sectionName: true } },
+              items: true,
+              deliveryDetail: { include: { address: true } },
+            },
+            orderBy: { createdAt: 'desc' },
+          },
+        },
+      });
+
+      if (existing) {
+        if (existing.requestFingerprint && existing.requestFingerprint !== requestFingerprint) {
+          throw new ConflictException(
+            `Idempotency key "${idempotencyKey}" was previously used for a different checkout payload`,
+          );
+        }
+
+        let existingGatewayOrder;
+        if (
+          existing.paymentMethod === PaymentMethod.ONLINE_RAZORPAY &&
+          existing.payment?.gatewayOrderId
+        ) {
+          existingGatewayOrder = {
+            gatewayOrderId: existing.payment.gatewayOrderId,
+            amountPaise: existing.totalAmountPaise,
+            currency: 'INR',
+            keyId: this.configService.get<string>('razorpay.keyId') || 'rzp_test_placeholderKey',
+          };
+        }
+
+        return this.formatCheckoutResponse(
+          existing,
+          existing.payment,
+          existing.orders,
+          existingGatewayOrder,
+        );
+      }
+    }
+
+    // 2. Validate all restaurants, delivery coordinates, dining tables, and snapshot items
     const preparedChildOrders = [];
     let grandSubtotalPaise = 0;
+    let grandTaxPaise = 0;
+    let grandDeliveryFeePaise = 0;
+    let grandTotalAmountPaise = 0;
 
-    for (const childDto of dto.childOrders) {
+    // Financial configuration via ConfigService (defaulting to 0 if not approved/configured)
+    const configuredTaxRateBps = this.configService.get<number>('FINANCIAL_TAX_RATE_BPS', 0);
+    const configuredDeliveryFeePaise = this.configService.get<number>('FINANCIAL_DELIVERY_FEE_PAISE', 0);
+
+    for (const childDto of childOrders) {
       const restaurant = await this.prisma.restaurant.findUnique({
         where: { id: childDto.restaurantId },
       });
@@ -57,18 +196,43 @@ export class CheckoutService {
         throw new ConflictException(`Restaurant "${restaurant.name}" is currently closed and not accepting orders`);
       }
 
-      if (childDto.fulfilmentType === 'DELIVERY' && !childDto.addressId) {
-        throw new BadRequestException(`Delivery address is mandatory for delivery orders at ${restaurant.name}`);
-      }
+      if (childDto.fulfilmentType === FulfilmentType.DELIVERY) {
+        if (!childDto.addressId) {
+          throw new BadRequestException(`Delivery address is mandatory for delivery orders at ${restaurant.name}`);
+        }
 
-      if (childDto.fulfilmentType === 'DELIVERY' && childDto.addressId) {
         const addr = await this.prisma.address.findUnique({ where: { id: childDto.addressId } });
         if (!addr || addr.userId !== userId) {
           throw new BadRequestException(`Invalid delivery address selected for ${restaurant.name}`);
         }
+
+        const restLat = Number(restaurant.latitude);
+        const restLon = Number(restaurant.longitude);
+        const addrLat = Number(addr.latitude);
+        const addrLon = Number(addr.longitude);
+
+        if (
+          isNaN(restLat) || isNaN(restLon) ||
+          isNaN(addrLat) || isNaN(addrLon) ||
+          addrLat < -90 || addrLat > 90 ||
+          addrLon < -180 || addrLon > 180 ||
+          restLat < -90 || restLat > 90 ||
+          restLon < -180 || restLon > 180
+        ) {
+          throw new BadRequestException(`Invalid GPS coordinates for delivery address or restaurant location`);
+        }
+
+        const distanceKm = this.calculateHaversineDistanceKm(restLat, restLon, addrLat, addrLon);
+        const maxRadiusKm = Number(restaurant.maxDeliveryRadiusKm ?? 8.0);
+
+        if (distanceKm > maxRadiusKm) {
+          throw new UnprocessableEntityException(
+            `Delivery address is ${distanceKm.toFixed(1)} km away from "${restaurant.name}", exceeding maximum delivery radius of ${maxRadiusKm.toFixed(1)} km`,
+          );
+        }
       }
 
-      if (childDto.fulfilmentType === 'DINE_IN') {
+      if (childDto.fulfilmentType === FulfilmentType.DINE_IN) {
         const channel = dto.channel || OrderingChannel.DIRECT_API;
 
         if (channel === OrderingChannel.QR_WEB || childDto.qrToken) {
@@ -115,17 +279,23 @@ export class CheckoutService {
         }
       }
 
-      // Live price and availability validation
+      // Live price and availability validation against DB (frontend prices never trusted!)
       const itemSnapshots = await this.menuService.validateAndSnapshotItems(
         childDto.restaurantId,
         childDto.items,
       );
 
       const orderSubtotalPaise = itemSnapshots.reduce((acc, curr) => acc + curr.totalPricePaise, 0);
-      const deliveryFeePaise = childDto.fulfilmentType === 'DELIVERY' ? 4000 : 0; // ₹40 delivery fee
-      const taxPaise = Math.round(orderSubtotalPaise * 0.05); // 5% GST
 
-      grandSubtotalPaise += orderSubtotalPaise + deliveryFeePaise + taxPaise;
+      // Financial policy: Item subtotal + approved taxes + approved delivery charges - approved discounts = child payable total
+      const taxPaise = configuredTaxRateBps > 0 ? Math.round((orderSubtotalPaise * configuredTaxRateBps) / 10000) : 0;
+      const deliveryFeePaise = childDto.fulfilmentType === FulfilmentType.DELIVERY ? configuredDeliveryFeePaise : 0;
+      const childTotalAmountPaise = orderSubtotalPaise + taxPaise + deliveryFeePaise;
+
+      grandSubtotalPaise += orderSubtotalPaise;
+      grandTaxPaise += taxPaise;
+      grandDeliveryFeePaise += deliveryFeePaise;
+      grandTotalAmountPaise += childTotalAmountPaise;
 
       preparedChildOrders.push({
         restaurant,
@@ -134,137 +304,241 @@ export class CheckoutService {
         orderSubtotalPaise,
         deliveryFeePaise,
         taxPaise,
-        totalAmountPaise: orderSubtotalPaise + deliveryFeePaise + taxPaise,
+        totalAmountPaise: childTotalAmountPaise,
       });
     }
 
     const checkoutCode = this.generateCode('YOT');
 
-    // 2. Execute ACID transaction creating parent checkout and N child orders
-    const result = await this.prisma.$transaction(async (tx) => {
-      // Create parent checkout
-      const initialCheckoutStatus =
-        dto.paymentMethod === PaymentMethod.ONLINE_RAZORPAY
-          ? CheckoutStatus.PAYMENT_PENDING
-          : CheckoutStatus.CONFIRMED;
+    // 3. Execute ACID database transaction creating checkout, orders, items, and pending payment
+    let transactionResult;
+    try {
+      transactionResult = await this.prisma.$transaction(async (tx) => {
+        const initialCheckoutStatus =
+          dto.paymentMethod === PaymentMethod.ONLINE_RAZORPAY
+            ? CheckoutStatus.PAYMENT_PENDING
+            : CheckoutStatus.CONFIRMED;
 
-      const checkout = await tx.checkout.create({
-        data: {
-          checkoutCode,
-          userId,
-          status: initialCheckoutStatus,
-          paymentMethod: dto.paymentMethod,
-          totalAmountPaise: grandSubtotalPaise,
-        },
-      });
-
-      const createdOrders = [];
-
-      for (const prep of preparedChildOrders) {
-        const orderNumber = this.generateCode('ORD');
-        const pickupCode = crypto.randomInt(1000, 9999).toString();
-
-        const order = await tx.order.create({
+        const checkout = await tx.checkout.create({
           data: {
-            orderNumber,
-            checkoutId: checkout.id,
-            restaurantId: prep.restaurant.id,
+            checkoutCode,
+            idempotencyKey: idempotencyKey || null,
+            requestFingerprint,
             userId,
-            fulfilmentType: prep.dto.fulfilmentType,
-            status: OrderStatus.PLACED,
-            subtotalPaise: prep.orderSubtotalPaise,
-            taxPaise: prep.taxPaise,
-            deliveryFeePaise: prep.deliveryFeePaise,
-            totalAmountPaise: prep.totalAmountPaise,
-            pickupCode,
+            status: initialCheckoutStatus,
+            paymentMethod: dto.paymentMethod,
+            totalAmountPaise: grandTotalAmountPaise,
+            totalTaxPaise: grandTaxPaise,
+            totalDeliveryFeePaise: grandDeliveryFeePaise,
           },
         });
 
-        // Insert immutable order_items snapshots
-        for (const snap of prep.itemSnapshots) {
-          await tx.orderItem.create({
+        // Insert immutable checkout_items snapshots linking items directly to checkout receipt
+        for (const prep of preparedChildOrders) {
+          for (const snap of prep.itemSnapshots) {
+            await tx.checkoutItem.create({
+              data: {
+                checkoutId: checkout.id,
+                restaurantId: prep.restaurant.id,
+                menuItemId: snap.menuItemId,
+                itemName: snap.itemName,
+                unitPricePaise: snap.unitPricePaise,
+                quantity: snap.quantity,
+                subtotalPaise: snap.totalPricePaise,
+                selectedModifiers: [],
+              },
+            });
+          }
+        }
+
+        const createdOrders = [];
+
+        for (const prep of preparedChildOrders) {
+          const orderNumber = this.generateCode('ORD');
+          const pickupCode = crypto.randomInt(1000, 9999).toString();
+
+          const order = await tx.order.create({
+            data: {
+              orderNumber,
+              checkoutId: checkout.id,
+              restaurantId: prep.restaurant.id,
+              userId,
+              tableId: prep.dto.fulfilmentType === FulfilmentType.DINE_IN ? prep.dto.tableId : null,
+              fulfilmentType: prep.dto.fulfilmentType,
+              status: OrderStatus.PLACED,
+              subtotalPaise: prep.orderSubtotalPaise,
+              taxPaise: prep.taxPaise,
+              deliveryFeePaise: prep.deliveryFeePaise,
+              totalAmountPaise: prep.totalAmountPaise,
+              pickupCode,
+            },
+          });
+
+          // Insert immutable order_items snapshots
+          for (const snap of prep.itemSnapshots) {
+            await tx.orderItem.create({
+              data: {
+                orderId: order.id,
+                menuItemId: snap.menuItemId,
+                itemName: snap.itemName,
+                unitPricePaise: snap.unitPricePaise,
+                quantity: snap.quantity,
+                totalPricePaise: snap.totalPricePaise,
+              },
+            });
+          }
+
+          // Insert status event
+          await tx.orderStatusEvent.create({
             data: {
               orderId: order.id,
-              menuItemId: snap.menuItemId,
-              itemName: snap.itemName,
-              unitPricePaise: snap.unitPricePaise,
-              quantity: snap.quantity,
-              totalPricePaise: snap.totalPricePaise,
+              newStatus: OrderStatus.PLACED,
+              actorId: userId,
+              notes: 'Order placed by customer at checkout',
             },
+          });
+
+          // If delivery, link address
+          if (prep.dto.fulfilmentType === FulfilmentType.DELIVERY && prep.dto.addressId) {
+            await tx.deliveryDetail.create({
+              data: {
+                orderId: order.id,
+                addressId: prep.dto.addressId,
+              },
+            });
+          }
+
+          createdOrders.push({
+            ...order,
+            restaurantName: prep.restaurant.name,
+            items: prep.itemSnapshots,
           });
         }
 
-        // Insert status event
-        await tx.orderStatusEvent.create({
+        // Create unified payment record in PENDING state
+        const paymentStatus =
+          dto.paymentMethod === PaymentMethod.CASH
+            ? PaymentStatus.PENDING_CASH_COLLECTION
+            : PaymentStatus.PENDING;
+
+        const payment = await tx.payment.create({
           data: {
-            orderId: order.id,
-            newStatus: OrderStatus.PLACED,
-            actorId: userId,
-            notes: 'Order placed by customer at checkout',
+            checkoutId: checkout.id,
+            paymentMethod: dto.paymentMethod,
+            status: paymentStatus,
+            amountPaise: grandTotalAmountPaise,
           },
         });
 
-        // If delivery, link address
-        if (prep.dto.fulfilmentType === 'DELIVERY' && prep.dto.addressId) {
-          await tx.deliveryDetail.create({
-            data: {
-              orderId: order.id,
-              addressId: prep.dto.addressId,
-            },
-          });
-        }
-
-        createdOrders.push({
-          ...order,
-          restaurantName: prep.restaurant.name,
-          items: prep.itemSnapshots,
-        });
-      }
-
-      // Create unified payment record in PENDING state (online payments must be verified via PaymentsService)
-      const paymentStatus =
-        dto.paymentMethod === PaymentMethod.CASH
-          ? PaymentStatus.PENDING_CASH_COLLECTION
-          : PaymentStatus.PENDING;
-
-      const payment = await tx.payment.create({
-        data: {
-          checkoutId: checkout.id,
-          paymentMethod: dto.paymentMethod,
-          status: paymentStatus,
-          amountPaise: grandSubtotalPaise,
-        },
+        return {
+          checkout,
+          orders: createdOrders,
+          payment,
+        };
       });
+    } catch (err: any) {
+      // Handle concurrent P2002 conflict safely
+      if (err.code === 'P2002' && idempotencyKey) {
+        this.logger.warn(`Concurrent checkout submission conflict on key ${idempotencyKey}. Resolving existing record.`);
+        const existingAfterConflict = await this.prisma.checkout.findUnique({
+          where: {
+            userId_idempotencyKey: {
+              userId,
+              idempotencyKey,
+            },
+          },
+          include: {
+            payment: true,
+            orders: {
+              include: {
+                restaurant: { select: { id: true, name: true, slug: true } },
+                table: { select: { id: true, tableNumber: true, sectionName: true } },
+                items: true,
+                deliveryDetail: { include: { address: true } },
+              },
+            },
+          },
+        });
 
-      return {
-        checkout,
-        orders: createdOrders,
-        payment,
-      };
-    });
+        if (existingAfterConflict) {
+          if (
+            existingAfterConflict.requestFingerprint &&
+            existingAfterConflict.requestFingerprint !== requestFingerprint
+          ) {
+            throw new ConflictException(
+              `Idempotency key "${idempotencyKey}" was previously used for a different checkout payload`,
+            );
+          }
+          return this.formatCheckoutResponse(
+            existingAfterConflict,
+            existingAfterConflict.payment,
+            existingAfterConflict.orders,
+          );
+        }
+      }
+      throw err;
+    }
 
+    // 4. Razorpay transaction separation:
+    // Database transaction is committed BEFORE external gateway calls
+    let gatewayOrder = undefined;
+    if (dto.paymentMethod === PaymentMethod.ONLINE_RAZORPAY) {
+      try {
+        gatewayOrder = await this.paymentsService.createPaymentOrder(
+          transactionResult.checkout.id,
+          userId,
+        );
+      } catch (gatewayErr: any) {
+        this.logger.warn(
+          `Razorpay order initialization deferred or failed for checkout ${transactionResult.checkout.id}: ${gatewayErr.message}. Checkout committed safely.`,
+        );
+      }
+    }
+
+    // 5. Fault-isolated audit trail
     await this.auditService.logAction({
       actorId: userId,
       action: 'CHECKOUT_CREATED',
       resourceType: 'checkout',
-      resourceId: result.checkout.id,
+      resourceId: transactionResult.checkout.id,
       payload: {
         code: checkoutCode,
-        amount: grandSubtotalPaise,
-        childOrderCount: result.orders.length,
+        amount: grandTotalAmountPaise,
+        childOrderCount: transactionResult.orders.length,
+        idempotencyKey,
       },
       ipAddress,
+    }).catch((auditErr: any) => {
+      this.logger.warn(`Audit log failed for checkout ${transactionResult.checkout.id}: ${auditErr.message}`);
     });
 
-    return {
-      checkoutId: result.checkout.id,
-      checkoutCode: result.checkout.checkoutCode,
-      totalAmountPaise: result.checkout.totalAmountPaise,
-      formattedTotal: `₹${(result.checkout.totalAmountPaise / 100).toFixed(2)}`,
-      paymentMethod: result.checkout.paymentMethod,
-      paymentStatus: result.payment.status,
-      orders: result.orders,
-    };
+    // 6. Post-commit Order Lifecycle Notifications (Fault-isolated)
+    this.notificationsService
+      .notifyCheckoutCreated({
+        userId,
+        checkoutCode: transactionResult.checkout.checkoutCode,
+        totalAmountPaise: transactionResult.checkout.totalAmountPaise,
+        childOrders: transactionResult.orders.map((o: any) => ({
+          id: o.id,
+          orderNumber: o.orderNumber,
+          restaurantId: o.restaurantId,
+          restaurantName: o.restaurantName,
+          totalAmountPaise: o.totalAmountPaise,
+          itemsCount: o.items?.length || 1,
+        })),
+      })
+      .catch((notifErr: any) => {
+        this.logger.warn(
+          `Post-commit notification failed for checkout ${transactionResult.checkout.id}: ${notifErr.message}. Checkout lifecycle preserved.`,
+        );
+      });
+
+    return this.formatCheckoutResponse(
+      transactionResult.checkout,
+      transactionResult.payment,
+      transactionResult.orders,
+      gatewayOrder,
+    );
   }
 
   async getMyCheckouts(userId: string) {
@@ -276,6 +550,9 @@ export class CheckoutService {
           include: {
             restaurant: {
               select: { id: true, name: true, slug: true },
+            },
+            table: {
+              select: { id: true, tableNumber: true, sectionName: true },
             },
             items: true,
           },
@@ -296,6 +573,9 @@ export class CheckoutService {
             restaurant: {
               select: { id: true, name: true, slug: true, phone: true },
             },
+            table: {
+              select: { id: true, tableNumber: true, sectionName: true },
+            },
             items: true,
             statusEvents: { orderBy: { createdAt: 'asc' } },
             deliveryDetail: {
@@ -313,4 +593,3 @@ export class CheckoutService {
     return checkout;
   }
 }
-

@@ -9,8 +9,10 @@ import {
   Min,
   IsOptional,
   ArrayNotEmpty,
+  IsString,
+  MaxLength,
 } from 'class-validator';
-import { Type } from 'class-transformer';
+import { Type, Transform } from 'class-transformer';
 import { PaymentMethod, FulfilmentType } from '@prisma/client';
 
 export class CheckoutItemInputDto {
@@ -66,21 +68,46 @@ export enum OrderingChannel {
 }
 
 export class CreateCheckoutDto {
+  @ApiPropertyOptional({
+    description: 'Client-generated UUID or stable idempotency key for preventing duplicate submissions',
+    example: 'c9b4e782-9988-4a11-b210-901188334455',
+  })
+  @IsOptional()
+  @IsString()
+  @MaxLength(64)
+  idempotencyKey?: string;
+
   @ApiPropertyOptional({ enum: OrderingChannel, example: OrderingChannel.CUSTOMER_MOBILE_APP })
   @IsOptional()
   @IsEnum(OrderingChannel)
   channel?: OrderingChannel;
 
-  @ApiProperty({ enum: PaymentMethod, example: PaymentMethod.CASH })
+  @ApiProperty({ enum: PaymentMethod, example: PaymentMethod.ONLINE_RAZORPAY })
   @IsNotEmpty()
+  @Transform(({ value }) => {
+    // Backward compatibility: map legacy 'ONLINE' to canonical 'ONLINE_RAZORPAY'
+    if (value === 'ONLINE') return PaymentMethod.ONLINE_RAZORPAY;
+    return value;
+  })
   @IsEnum(PaymentMethod)
   paymentMethod: PaymentMethod;
 
-  @ApiProperty({ type: [ChildOrderInputDto] })
+  @ApiPropertyOptional({ type: [ChildOrderInputDto], description: 'Canonical list of child orders per restaurant' })
+  @IsOptional()
   @IsArray()
-  @ArrayNotEmpty()
   @ValidateNested({ each: true })
   @Type(() => ChildOrderInputDto)
-  childOrders: ChildOrderInputDto[];
+  childOrders?: ChildOrderInputDto[];
+
+  /**
+   * @deprecated Legacy alias for childOrders. Use childOrders in all new clients.
+   */
+  @ApiPropertyOptional({ type: [ChildOrderInputDto], deprecated: true, description: 'Legacy alias for childOrders' })
+  @IsOptional()
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => ChildOrderInputDto)
+  orders?: ChildOrderInputDto[];
 }
+
 

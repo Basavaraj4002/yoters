@@ -3,6 +3,7 @@ import { OrdersService } from './orders.service';
 import { PrismaService } from '../database/prisma.service';
 import { AuditService } from '../audit/audit.service';
 import { PaymentsService } from '../payments/payments.service';
+import { NotificationsService } from '../notifications/notifications.service';
 import { OrderStatus } from '@prisma/client';
 import { NotFoundException, BadRequestException } from '@nestjs/common';
 
@@ -33,12 +34,25 @@ describe('OrdersService', () => {
       initiateOrderRefund: jest.fn().mockResolvedValue({ success: true }),
     };
 
+    const mockNotificationsService = {
+      notifyCheckoutCreated: jest.fn().mockResolvedValue(true),
+      notifyOrderAccepted: jest.fn().mockResolvedValue(true),
+      notifyOrderRejected: jest.fn().mockResolvedValue(true),
+      notifyOrderPreparing: jest.fn().mockResolvedValue(true),
+      notifyOrderReadyForPickup: jest.fn().mockResolvedValue(true),
+      notifyOrderOutForDelivery: jest.fn().mockResolvedValue(true),
+      notifyOrderFulfilled: jest.fn().mockResolvedValue(true),
+      notifyOrderCancelledByCustomer: jest.fn().mockResolvedValue(true),
+      notifyParentCheckoutStatus: jest.fn().mockResolvedValue(true),
+    };
+
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         OrdersService,
         { provide: PrismaService, useValue: prisma },
         { provide: AuditService, useValue: audit },
         { provide: PaymentsService, useValue: paymentsService },
+        { provide: NotificationsService, useValue: mockNotificationsService },
       ],
     }).compile();
 

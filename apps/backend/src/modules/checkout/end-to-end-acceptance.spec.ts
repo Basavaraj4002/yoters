@@ -5,6 +5,7 @@ import { QrService } from '../qr/qr.service';
 import { MenuService } from '../menu/menu.service';
 import { PrismaService } from '../database/prisma.service';
 import { AuditService } from '../audit/audit.service';
+import { NotificationsService } from '../notifications/notifications.service';
 import { ConfigService } from '@nestjs/config';
 import { PAYMENT_GATEWAY_TOKEN } from '../payments/interfaces/payment-gateway.interface';
 import {
@@ -60,6 +61,9 @@ describe('End-to-End Acceptance: 15 Core Journeys & Multi-Restaurant Fault Isola
         create: jest.fn(),
         findUnique: jest.fn(),
         update: jest.fn(),
+      },
+      checkoutItem: {
+        create: jest.fn().mockResolvedValue({ id: 'chk-item-1' }),
       },
       payment: {
         create: jest.fn(),
@@ -135,6 +139,20 @@ describe('End-to-End Acceptance: 15 Core Journeys & Multi-Restaurant Fault Isola
         },
         { provide: PrismaService, useValue: prisma },
         { provide: AuditService, useValue: audit },
+        {
+          provide: NotificationsService,
+          useValue: {
+            notifyCheckoutCreated: jest.fn().mockResolvedValue(true),
+            notifyOrderAccepted: jest.fn().mockResolvedValue(true),
+            notifyOrderRejected: jest.fn().mockResolvedValue(true),
+            notifyOrderPreparing: jest.fn().mockResolvedValue(true),
+            notifyOrderReadyForPickup: jest.fn().mockResolvedValue(true),
+            notifyOrderOutForDelivery: jest.fn().mockResolvedValue(true),
+            notifyOrderFulfilled: jest.fn().mockResolvedValue(true),
+            notifyOrderCancelledByCustomer: jest.fn().mockResolvedValue(true),
+            notifyParentCheckoutStatus: jest.fn().mockResolvedValue(true),
+          },
+        },
         { provide: PAYMENT_GATEWAY_TOKEN, useValue: gateway },
         {
           provide: ConfigService,

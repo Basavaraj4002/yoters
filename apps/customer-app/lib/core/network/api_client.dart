@@ -87,13 +87,13 @@ class ApiClient {
     }
   }
 
-  Future<dynamic> post(String endpoint, {dynamic body}) async {
+  Future<dynamic> post(String endpoint, {dynamic body, Map<String, String>? headers}) async {
     try {
       final uri = _resolveUri(endpoint);
       final response = await _client
           .post(
             uri,
-            headers: _buildHeaders(),
+            headers: _buildHeaders(extraHeaders: headers),
             body: body != null ? jsonEncode(body) : null,
           )
           .timeout(EnvConfig.connectTimeout);

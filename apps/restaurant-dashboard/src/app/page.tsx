@@ -68,6 +68,12 @@ export default function RestaurantDashboard() {
     if (typeof window !== 'undefined') {
       const savedToken = localStorage.getItem('yoters_token');
       if (savedToken) setToken(savedToken);
+
+      const params = new URLSearchParams(window.location.search);
+      const tab = params.get('tab');
+      if (tab === 'TABLES' || tab === 'ITEMS' || tab === 'CATEGORIES' || tab === 'KDS') {
+        setActiveTab(tab as any);
+      }
     }
   }, []);
 
@@ -680,6 +686,11 @@ export default function RestaurantDashboard() {
                           <div style={{ color: '#334155', fontWeight: 600 }}>
                             👤 {order.user.profile?.firstName || 'Customer'} {order.user.profile?.lastName || ''}
                             {order.user.phone ? ` • ${order.user.phone}` : ''}
+                          </div>
+                        )}
+                        {order.fulfilmentType === 'DINE_IN' && (
+                          <div style={{ color: '#1e40af', fontWeight: 600, fontSize: '0.85rem', marginTop: '0.25rem' }}>
+                            🪑 Table {order.table?.tableNumber || 'Unassigned'}{order.table?.sectionName ? ` (${order.table.sectionName})` : ''}
                           </div>
                         )}
                         {order.deliveryDetail?.address && (

@@ -168,6 +168,11 @@ export interface KitchenOrder {
   estimatedReadyAt?: string;
   createdAt: string;
   items: KitchenOrderItem[];
+  table?: {
+    id: string;
+    tableNumber: string;
+    sectionName?: string;
+  };
   user?: {
     id: string;
     phone?: string;

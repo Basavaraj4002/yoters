@@ -120,5 +120,16 @@ class OrdersProvider extends ChangeNotifier {
       return false;
     }
   }
+
+  void setOrdersForTesting(List<ChildOrderModel> list) {
+    _orders = list;
+    notifyListeners();
+  }
+
+  void setTrackedOrderForTesting(ChildOrderModel order) {
+    _currentTrackedOrder = order;
+    _isLoading = false;
+    notifyListeners();
+  }
 }
 

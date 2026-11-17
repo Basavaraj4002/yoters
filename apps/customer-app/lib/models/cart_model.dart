@@ -41,7 +41,7 @@ enum FulfilmentType {
 }
 
 class CartItem {
-  final MenuItemModel menuItem;
+  MenuItemModel menuItem;
   final String restaurantId;
   final String restaurantName;
   int quantity;

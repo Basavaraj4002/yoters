@@ -70,6 +70,33 @@ class MenuItemModel {
     this.preparationTimeMinutes,
   });
 
+  MenuItemModel copyWith({
+    String? id,
+    String? restaurantId,
+    String? categoryId,
+    String? name,
+    String? description,
+    int? basePricePaise,
+    bool? isAvailable,
+    DietaryType? dietaryType,
+    String? imageUrl,
+    int? preparationTimeMinutes,
+  }) {
+    return MenuItemModel(
+      id: id ?? this.id,
+      restaurantId: restaurantId ?? this.restaurantId,
+      categoryId: categoryId ?? this.categoryId,
+      name: name ?? this.name,
+      description: description ?? this.description,
+      basePricePaise: basePricePaise ?? this.basePricePaise,
+      isAvailable: isAvailable ?? this.isAvailable,
+      dietaryType: dietaryType ?? this.dietaryType,
+      imageUrl: imageUrl ?? this.imageUrl,
+      preparationTimeMinutes:
+          preparationTimeMinutes ?? this.preparationTimeMinutes,
+    );
+  }
+
   String get formattedPrice {
     final double rupees = basePricePaise / 100.0;
     if (rupees == rupees.roundToDouble()) {

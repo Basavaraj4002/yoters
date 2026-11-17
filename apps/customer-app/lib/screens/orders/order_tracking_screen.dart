@@ -84,14 +84,18 @@ class _OrderTrackingScreenState extends State<OrderTrackingScreen> {
                                     mainAxisAlignment:
                                         MainAxisAlignment.spaceBetween,
                                     children: [
-                                      Text(
-                                        order.status.label,
-                                        style: TextStyle(
-                                          fontSize: 18,
-                                          fontWeight: FontWeight.w800,
-                                          color: order.status.color,
+                                      Expanded(
+                                        child: Text(
+                                          order.status.label,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: TextStyle(
+                                            fontSize: 18,
+                                            fontWeight: FontWeight.w800,
+                                            color: order.status.color,
+                                          ),
                                         ),
                                       ),
+                                      const SizedBox(width: 8),
                                       Container(
                                         padding: const EdgeInsets.symmetric(
                                             horizontal: 10, vertical: 4),
@@ -151,13 +155,17 @@ class _OrderTrackingScreenState extends State<OrderTrackingScreen> {
                                           mainAxisAlignment:
                                               MainAxisAlignment.spaceBetween,
                                           children: [
-                                            Text(
-                                              '${item.quantity}x ${item.itemName}',
-                                              style: const TextStyle(
-                                                fontSize: 14,
-                                                fontWeight: FontWeight.w500,
+                                            Expanded(
+                                              child: Text(
+                                                '${item.quantity}x ${item.itemName}',
+                                                overflow: TextOverflow.ellipsis,
+                                                style: const TextStyle(
+                                                  fontSize: 14,
+                                                  fontWeight: FontWeight.w500,
+                                                ),
                                               ),
                                             ),
+                                            const SizedBox(width: 8),
                                             Text(
                                               item.formattedTotal,
                                               style: const TextStyle(
@@ -308,11 +316,13 @@ class _OrderTrackingScreenState extends State<OrderTrackingScreen> {
         final isCompleted = stepIndex <= currentStepIndex;
         final isCurrent = stepIndex == currentStepIndex;
 
-        return Column(
-          children: [
-            Container(
-              width: 24,
-              height: 24,
+        return SizedBox(
+          width: 52,
+          child: Column(
+            children: [
+              Container(
+                width: 22,
+                height: 22,
               decoration: BoxDecoration(
                 color: isCompleted ? AppColors.primary : Colors.white,
                 shape: BoxShape.circle,
@@ -337,6 +347,8 @@ class _OrderTrackingScreenState extends State<OrderTrackingScreen> {
             const SizedBox(height: 4),
             Text(
               steps[stepIndex]['label'] as String,
+              textAlign: TextAlign.center,
+              overflow: TextOverflow.ellipsis,
               style: TextStyle(
                 fontSize: 10,
                 fontWeight: isCurrent ? FontWeight.w700 : FontWeight.w500,
@@ -344,7 +356,7 @@ class _OrderTrackingScreenState extends State<OrderTrackingScreen> {
               ),
             ),
           ],
-        );
+        ),);
       }),
     );
   }

@@ -18,7 +18,7 @@ import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { TenantGuard } from '../auth/guards/tenant.guard';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { OrderStatus, FulfilmentType } from '@prisma/client';
-import { AcceptOrderDto, RejectOrderDto, UpdateOrderStatusDto } from './dto/restaurant-order.dto';
+import { AcceptOrderDto, RejectOrderDto, UpdateOrderStatusDto, RecordCashCollectionDto } from './dto/restaurant-order.dto';
 
 @ApiTags('Restaurant Kitchen Display System (Tenant)')
 @ApiBearerAuth('access-token')
@@ -86,6 +86,20 @@ export class RestaurantOrdersController {
       dto.status,
       req.ip,
     );
+  }
+
+  @Post(':orderId/cash-collection')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Record cash collection for order by authorized restaurant staff' })
+  @ApiResponse({ status: 200, description: 'Cash collected successfully' })
+  async recordCashCollection(
+    @Param('restaurantId') restaurantId: string,
+    @Param('orderId') orderId: string,
+    @CurrentUser('id') actorId: string,
+    @Body() dto: RecordCashCollectionDto,
+    @Req() req: Request,
+  ) {
+    return this.ordersService.recordCashCollection(orderId, actorId, dto, req.ip);
   }
 }
 

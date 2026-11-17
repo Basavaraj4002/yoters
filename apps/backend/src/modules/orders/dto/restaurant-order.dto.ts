@@ -23,3 +23,22 @@ export class UpdateOrderStatusDto {
   status: OrderStatus;
 }
 
+export class RecordCashCollectionDto {
+  @ApiPropertyOptional({
+    description: 'Amount collected in integer paise (defaults to full outstanding balance)',
+    example: 45000,
+  })
+  @IsOptional()
+  @IsPositive()
+  amountCollectedPaise?: number;
+
+  @ApiPropertyOptional({
+    description: 'Notes on cash collection',
+    example: 'Collected at counter #1 by billing staff',
+  })
+  @IsOptional()
+  @IsString()
+  notes?: string;
+}
+
+

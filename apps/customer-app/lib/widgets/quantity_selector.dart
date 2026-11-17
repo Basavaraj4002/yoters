@@ -19,6 +19,7 @@ class QuantitySelector extends StatelessWidget {
   Widget build(BuildContext context) {
     if (quantity == 0) {
       return SizedBox(
+        width: compact ? 72 : 80,
         height: compact ? 32 : 36,
         child: OutlinedButton(
           onPressed: onIncrement,

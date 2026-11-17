@@ -1,0 +1,3 @@
+-- AlterEnum
+ALTER TYPE "CheckoutStatus" ADD VALUE 'PARTIALLY_COMPLETED';
+
