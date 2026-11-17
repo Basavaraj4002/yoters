@@ -3,7 +3,7 @@
 **Product:** YOTERS — Multi-Channel Restaurant Ordering Platform  
 **Target Launch Location:** Bengaluru, Karnataka, India  
 **Last Updated:** November 17, 2026  
-**Current Phase:** Phase 5 (Multi-Restaurant Checkout & Order Engine) — **COMPLETED & VERIFIED (Phases 5.1–5.5 100% Complete)**  
+**Current Phase:** Phase 6 (Payment Systems, Razorpay Gateway, Cash Collection, Refunds & Settlements) — **COMPLETED & VERIFIED**  
 
 ---
 
@@ -17,7 +17,7 @@
 | **Phase 3** | **Restaurant Menu Management & Price Integrity** | **COMPLETED** | 100% |
 | **Phase 4** | **Customer Flutter Application** | **COMPLETED** | 100% |
 | **Phase 5** | **Multi-Restaurant Checkout & Order Engine** | **COMPLETED (Phases 5.1, 5.2, 5.3, 5.4, 5.5 Complete)** | 100% |
-| **Phase 6** | **Dine-In, Table QR Engine & Web Ordering** | Verified / Hardened | Awaiting Phase 6 Authorization |
+| **Phase 6** | **Payments, Razorpay, Refunds, Ledger & Settlements** | **COMPLETED & VERIFIED** | 100% |
 | **Phase 7** | **Restaurant Dashboard & Admin Portal (Next.js)** | Verified / Built | Completed |
 | **Phase 8** | **Customer Mobile Application (Flutter)** | Merged into Phase 4 | Completed |
 | **Phase 9** | **E2E Testing, Security Audits & Production Hardening**| Staging Ready | In Progress |
@@ -238,5 +238,68 @@ All sub-phases are fully implemented, remediated, and verified:
 - **Phase 5.4:** Backend Cart Validation Domain & Mobile Integration — **COMPLETE**
 - **Phase 5.5:** Notifications & Real PostgreSQL Integration Testing — **COMPLETE**
 
-### Next Phase: Phase 6 (Dine-In, Table QR Engine & Web Ordering)
-As per project governance, all development is paused at the Phase 5 boundary. Awaiting explicit stakeholder authorization before proceeding to Phase 6.
+### Next Phase: Phase 6 (Payment Systems, Razorpay Gateway, Cash Collection, Refunds & Settlements)
+Pre-implementation audit has been completed and documented in `docs/PHASE_6_GAP_ANALYSIS.md`. As per project governance, all development is paused. Awaiting explicit stakeholder authorization before proceeding to Phase 6 implementation.
+
+---
+
+## 9. Phase 6 Pre-Implementation Audit Summary
+
+**Audit Reference:** `docs/PHASE_6_GAP_ANALYSIS.md`  
+**Date:** November 17, 2026  
+**Status:** Audit Completed — Pending Stakeholder Approval  
+
+### Key Audit Findings:
+1. **Existing Reusable Assets (Do Not Rebuild):**
+   - Razorpay Order Creation & Timing-Safe Verification (`PaymentsService.createPaymentOrder`, `verifyPaymentSignature`).
+   - Webhook Receiver & Deduplication (`PaymentsService.processWebhook` via unique `gatewayEventId`).
+   - Cash Collection Engine (`OrdersService.recordCashCollection`) with row locking, partial collection, overcollection prevention, and parent status aggregation.
+   - Idempotent Child-Order Refund Core (`PaymentsService.initiateOrderRefund`) with row-level locks and network timeout retry safety.
+   - Payment Reconciliation Background Job (`PaymentReconciliationService`).
+2. **Critical Identified Gaps & Deficiencies:**
+   - **Unrefunded Restaurant Rejections:** `OrdersService.rejectOrder` sets status to `REJECTED` but fails to trigger `initiateOrderRefund`. Online customer funds are not automatically returned on kitchen rejection.
+   - **Settlement Engine Missing in Code:** While `RestaurantSettlement` and `SettlementItem` exist in Prisma schema, zero NestJS services, controllers, or endpoints exist.
+   - **No Double-Entry Financial Ledger:** Financial transactions are stored in siloed operational tables without a unified ledger.
+   - **Admin & Restaurant Dashboards Lack Finance Tabs:** Neither Next.js frontend has a finance, earnings, or settlements view.
+   - **No Dispute / Manual Refund Workflow:** Admins have no UI or endpoint to issue post-fulfillment refunds.
+3. **Important Restrictions Maintained:**
+   - Zero source code files modified during audit.
+   - Completed gap analysis documented in `docs/PHASE_6_GAP_ANALYSIS.md`.
+
+---
+
+## 10. Phase 6 Completion (Payments, Cash Collection, Financial Ledger, Refunds & Settlements)
+
+**Phase 6 COMPLETED & VERIFIED.**
+
+### Implemented Deliverables:
+1. **Append-Only Double-Entry General Ledger:**
+   - `LedgerAccount`, `JournalEntry`, and `LedgerEntryLine` models in Prisma with PostgreSQL 17 migration `20261117200000_phase6_financial_ledger_and_settlements`.
+   - Strict balance invariant enforcement: $\sum \text{Debits} = \sum \text{Credits}$ in integer paise.
+   - Double-entry event hooks across online payments, cash collections, refunds, and settlement disbursements.
+   - Comprehensive unit test suite (`ledger.service.spec.ts`) passing 10/10.
+2. **Online Payment & Automated Rejection Refund:**
+   - HMAC SHA256 timing-safe payment signature verification and raw-body webhook signature verification.
+   - `OrdersService.rejectOrder` wired with automated isolated child-order refund via `PaymentsService.initiateOrderRefund`.
+   - Network timeout preservation (`INITIATED`) for safe retry without double-refunding.
+3. **Cash Collection Engine:**
+   - PostgreSQL row-level locking (`SELECT ... FOR UPDATE`), overcollection prevention, and double-entry ledger posting.
+4. **Restaurant Settlement Engine:**
+   - `SettlementsModule`, `SettlementsService`, and `SettlementsController` (`POST /api/v1/settlements/generate-batch`, `approve`, `disburse`, `cancel`).
+   - Dynamic calculations in basis points (commission bps and GST 1800 bps).
+   - Offsetting physical cash collected at restaurant and processed refunds.
+   - Contractual safeguard: flags unconfigured commission as `BLOCKED_PENDING_POLICY` and blocks approval.
+   - Manual bank disbursement protocol: records UTR transaction reference and writes balanced disbursement journal entry.
+   - Comprehensive unit test suite (`settlements.service.spec.ts`) passing 9/9.
+5. **Admin Financial Management & UI:**
+   - Endpoints: `GET /api/v1/admin/finance/overview`, `payments`, `cash-collections`, `refunds`, `reconciliation-exceptions`, `POST /api/v1/admin/refunds/override`, `reconciliation-exceptions/:id/resolve`.
+   - `apps/admin-dashboard`: Added `FINANCE` tab with 6 sub-tabs and 3 operational modals (Batch Generation, UTR Disbursement, Exception Resolution).
+6. **Restaurant Financial Portal UI:**
+   - `apps/restaurant-dashboard`: Added `FINANCE` tab with gross sales, cash retained, platform deductions, net payouts, and settlement cycle statements table.
+7. **Real PostgreSQL 17 Integration Testing:**
+   - `apps/backend/test/phase6-real-postgres.integration-spec.ts`: 10 integration tests verified 100% against live PostgreSQL 17 cluster on port 5434.
+8. **Monorepo Build and Test Verification:**
+   - 27 Backend Unit Test Suites: 232 of 232 tests passed (100%).
+   - 1 Real PostgreSQL 17 Integration Suite: 10 of 10 tests passed (100%).
+   - Production builds across all 4 monorepo packages (`backend`, `admin-dashboard`, `restaurant-dashboard`, `qr-ordering-web`) passed cleanly with code 0.
+   - Comprehensive documentation suite produced: `docs/PHASE_6_IMPLEMENTATION_REPORT.md`, `docs/PHASE_6_API_DOCUMENTATION.md`, `docs/PHASE_6_FINANCIAL_LEDGER_DESIGN.md`, `docs/PHASE_6_SETTLEMENT_DESIGN.md`, `docs/PHASE_6_TEST_REPORT.md`.

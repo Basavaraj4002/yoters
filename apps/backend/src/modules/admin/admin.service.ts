@@ -1,8 +1,25 @@
-import { Injectable, NotFoundException, Logger } from '@nestjs/common';
+import { Injectable, NotFoundException, Logger, Optional } from '@nestjs/common';
 import { PrismaService } from '../database/prisma.service';
 import { AuditService } from '../audit/audit.service';
+import { PaymentsService } from '../payments/payments.service';
+import { PaymentReconciliationService } from '../payments/payment-reconciliation.service';
+import { LedgerService } from '../ledger/ledger.service';
 import { ApproveRestaurantDto, SuspendRestaurantDto } from './dto/admin-actions.dto';
-import { RestaurantStatus, UserRole } from '@prisma/client';
+import {
+  AdminRefundOverrideDto,
+  ResolveReconciliationExceptionDto,
+  AdminPaymentsFilterDto,
+  AdminCashCollectionsFilterDto,
+  AdminRefundsFilterDto,
+} from './dto/admin-finance.dto';
+import {
+  RestaurantStatus,
+  UserRole,
+  PaymentStatus,
+  RefundStatus,
+  SettlementStatus,
+  ReconciliationStatus,
+} from '@prisma/client';
 
 @Injectable()
 export class AdminService {
@@ -11,6 +28,12 @@ export class AdminService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly auditService: AuditService,
+    @Optional()
+    private readonly paymentsService?: PaymentsService,
+    @Optional()
+    private readonly reconciliationService?: PaymentReconciliationService,
+    @Optional()
+    private readonly ledgerService?: LedgerService,
   ) {}
 
   async listRestaurants(status?: RestaurantStatus, search?: string) {
@@ -230,6 +253,143 @@ export class AdminService {
         },
       },
     });
+  }
+
+  // =========================================================================
+  // FINANCIAL DASHBOARD & CONTROL OPERATIONS (Phase 6)
+  // =========================================================================
+
+  async getFinancialOverview() {
+    const [
+      onlinePaymentsAgg,
+      cashCollectionsAgg,
+      refundsAgg,
+      settlementsDisbursedAgg,
+      settlementsPendingAgg,
+      reconciliationExceptionsOpenCount,
+    ] = await Promise.all([
+      this.prisma.payment.aggregate({
+        where: { status: PaymentStatus.CAPTURED },
+        _count: { id: true },
+        _sum: { amountPaise: true },
+      }),
+      this.prisma.cashCollection.aggregate({
+        _count: { id: true },
+        _sum: { amountCollectedPaise: true },
+      }),
+      this.prisma.refund.aggregate({
+        where: { status: RefundStatus.PROCESSED },
+        _count: { id: true },
+        _sum: { amountPaise: true },
+      }),
+      this.prisma.restaurantSettlement.aggregate({
+        where: { status: SettlementStatus.DISBURSED },
+        _count: { id: true },
+        _sum: {
+          netPayoutPaise: true,
+          platformCommissionPaise: true,
+          taxOnCommissionPaise: true,
+        },
+      }),
+      this.prisma.restaurantSettlement.aggregate({
+        where: {
+          status: { in: [SettlementStatus.DRAFT, SettlementStatus.APPROVED] },
+        },
+        _count: { id: true },
+        _sum: { netPayoutPaise: true },
+      }),
+      this.prisma.reconciliationException.count({
+        where: { status: ReconciliationStatus.OPEN },
+      }),
+    ]);
+
+    let ledgerAccounts: any[] = [];
+    if (this.ledgerService) {
+      ledgerAccounts = await this.ledgerService.getAccountBalances();
+    }
+
+    return {
+      capturedOnlinePayments: {
+        count: onlinePaymentsAgg._count.id,
+        amountPaise: onlinePaymentsAgg._sum.amountPaise || 0,
+      },
+      cashCollections: {
+        count: cashCollectionsAgg._count.id,
+        amountPaise: cashCollectionsAgg._sum.amountCollectedPaise || 0,
+      },
+      processedRefunds: {
+        count: refundsAgg._count.id,
+        amountPaise: refundsAgg._sum.amountPaise || 0,
+      },
+      disbursedSettlements: {
+        count: settlementsDisbursedAgg._count.id,
+        netPayoutPaise: settlementsDisbursedAgg._sum.netPayoutPaise || 0,
+        commissionRevenuePaise: settlementsDisbursedAgg._sum.platformCommissionPaise || 0,
+        taxOnCommissionPaise: settlementsDisbursedAgg._sum.taxOnCommissionPaise || 0,
+      },
+      pendingSettlements: {
+        count: settlementsPendingAgg._count.id,
+        netPayoutPaise: settlementsPendingAgg._sum.netPayoutPaise || 0,
+      },
+      openReconciliationExceptionsCount: reconciliationExceptionsOpenCount,
+      ledgerAccounts,
+    };
+  }
+
+  async getPayments(dto: AdminPaymentsFilterDto) {
+    if (!this.paymentsService) {
+      throw new NotFoundException('PaymentsService not available');
+    }
+    return this.paymentsService.getAdminPayments(dto);
+  }
+
+  async getCashCollections(dto: AdminCashCollectionsFilterDto) {
+    if (!this.paymentsService) {
+      throw new NotFoundException('PaymentsService not available');
+    }
+    return this.paymentsService.getAdminCashCollections(dto);
+  }
+
+  async getRefunds(dto: AdminRefundsFilterDto) {
+    if (!this.paymentsService) {
+      throw new NotFoundException('PaymentsService not available');
+    }
+    return this.paymentsService.getAdminRefunds(dto);
+  }
+
+  async overrideRefund(dto: AdminRefundOverrideDto, adminUserId: string, ipAddress?: string) {
+    if (!this.paymentsService) {
+      throw new NotFoundException('PaymentsService not available');
+    }
+    return this.paymentsService.adminInitiateRefund({
+      orderId: dto.orderId,
+      amountPaise: dto.amountPaise,
+      reason: dto.reason,
+      actorId: adminUserId,
+      ipAddress,
+    });
+  }
+
+  async getReconciliationExceptions(status?: ReconciliationStatus) {
+    if (!this.reconciliationService) {
+      throw new NotFoundException('PaymentReconciliationService not available');
+    }
+    return this.reconciliationService.getReconciliationExceptions(status);
+  }
+
+  async resolveReconciliationException(
+    id: string,
+    dto: ResolveReconciliationExceptionDto,
+    adminUserId: string,
+  ) {
+    if (!this.reconciliationService) {
+      throw new NotFoundException('PaymentReconciliationService not available');
+    }
+    return this.reconciliationService.resolveReconciliationException(
+      id,
+      dto.resolutionNotes,
+      adminUserId,
+    );
   }
 }
 

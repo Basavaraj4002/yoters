@@ -1,6 +1,7 @@
 import {
   Injectable,
   Inject,
+  Optional,
   Logger,
   OnModuleInit,
   OnModuleDestroy,
@@ -8,12 +9,19 @@ import {
 import { ConfigService } from '@nestjs/config';
 import { PrismaService } from '../database/prisma.service';
 import { AuditService } from '../audit/audit.service';
+import { LedgerService } from '../ledger/ledger.service';
 import {
   IPaymentGateway,
   PAYMENT_GATEWAY_TOKEN,
   GatewayPaymentDetails,
 } from './interfaces/payment-gateway.interface';
-import { PaymentStatus, CheckoutStatus, PaymentMethod } from '@prisma/client';
+import {
+  PaymentStatus,
+  CheckoutStatus,
+  PaymentMethod,
+  ReconciliationExceptionType,
+  ReconciliationStatus,
+} from '@prisma/client';
 
 export interface ReconciliationSummary {
   checkedCount: number;
@@ -36,6 +44,8 @@ export class PaymentReconciliationService implements OnModuleInit, OnModuleDestr
     private readonly configService: ConfigService,
     @Inject(PAYMENT_GATEWAY_TOKEN)
     private readonly paymentGateway: IPaymentGateway,
+    @Optional()
+    private readonly ledgerService?: LedgerService,
   ) {}
 
   onModuleInit() {
@@ -187,6 +197,31 @@ export class PaymentReconciliationService implements OnModuleInit, OnModuleDestr
       return;
     }
 
+    // RULE 3b: Check for captured gateway payment with MISMATCHED amount
+    const mismatchPayment = gatewayPayments.find(
+      (p) => p.status === 'captured' && p.amountPaise !== checkout.totalAmountPaise,
+    );
+
+    if (mismatchPayment) {
+      this.logger.error(
+        `[RECONCILIATION EXCEPTION] Amount mismatch for checkout ${checkout.id}: Expected ${checkout.totalAmountPaise}, got ${mismatchPayment.amountPaise}`,
+      );
+      await this.prisma.reconciliationException.create({
+        data: {
+          paymentId: payment.id,
+          checkoutId: checkout.id,
+          gatewayOrderId: payment.gatewayOrderId,
+          gatewayPaymentId: mismatchPayment.gatewayPaymentId,
+          exceptionType: ReconciliationExceptionType.AMOUNT_MISMATCH,
+          expectedAmountPaise: checkout.totalAmountPaise,
+          actualAmountPaise: mismatchPayment.amountPaise,
+          status: ReconciliationStatus.OPEN,
+        },
+      });
+      summary.errorsCount++;
+      return;
+    }
+
     // RULE 4: If all gateway attempts definitely failed
     const allFailed =
       gatewayPayments.length > 0 &&
@@ -249,6 +284,23 @@ export class PaymentReconciliationService implements OnModuleInit, OnModuleDestr
           },
         },
       });
+
+      if (this.ledgerService && checkout.orders) {
+        await this.ledgerService.recordOnlinePaymentCaptured(
+          {
+            paymentId: payment.id,
+            checkoutId: checkout.id,
+            amountPaise: payment.amountPaise,
+            checkoutCode: checkout.checkoutCode,
+            childOrders:
+              checkout.orders.map((o: any) => ({
+                restaurantId: o.restaurantId,
+                amountPaise: o.totalAmountPaise,
+              })) || [],
+          },
+          tx,
+        );
+      }
     });
 
     await this.auditService.logAction({
@@ -326,6 +378,40 @@ export class PaymentReconciliationService implements OnModuleInit, OnModuleDestr
     });
 
     this.logger.log(`[RECONCILIATION] Expired stale checkout ${checkout.id} (${reason})`);
+  }
+
+  async getReconciliationExceptions(status?: ReconciliationStatus) {
+    const where: any = {};
+    if (status) where.status = status;
+    return this.prisma.reconciliationException.findMany({
+      where,
+      orderBy: { createdAt: 'desc' },
+      include: {
+        resolver: {
+          select: {
+            id: true,
+            phone: true,
+            profile: { select: { firstName: true, lastName: true } },
+          },
+        },
+      },
+    });
+  }
+
+  async resolveReconciliationException(
+    id: string,
+    resolutionNotes: string,
+    resolvedBy: string,
+  ) {
+    return this.prisma.reconciliationException.update({
+      where: { id },
+      data: {
+        status: ReconciliationStatus.RESOLVED,
+        resolvedAt: new Date(),
+        resolvedBy,
+        resolutionNotes,
+      },
+    });
   }
 }
 

@@ -1,5 +1,6 @@
 import {
   Injectable,
+  Optional,
   NotFoundException,
   BadRequestException,
   ForbiddenException,
@@ -8,6 +9,7 @@ import {
 import { PrismaService } from '../database/prisma.service';
 import { AuditService } from '../audit/audit.service';
 import { PaymentsService } from '../payments/payments.service';
+import { LedgerService } from '../ledger/ledger.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import {
   OrderStatus,
@@ -33,6 +35,8 @@ export class OrdersService {
     private readonly auditService: AuditService,
     private readonly paymentsService: PaymentsService,
     private readonly notificationsService: NotificationsService,
+    @Optional()
+    private readonly ledgerService?: LedgerService,
   ) {}
 
   // =========================================================================
@@ -808,6 +812,20 @@ export class OrdersService {
       },
       ipAddress,
     });
+
+    if (this.ledgerService) {
+      await this.ledgerService
+        .recordCashCollectionEntry({
+          collectionId: result.cashCollection.id,
+          orderId,
+          restaurantId: order.restaurantId,
+          amountPaise: result.cashCollection.amountCollectedPaise,
+          collectedBy: actorId,
+        })
+        .catch((err) => {
+          this.logger.warn(`Ledger entry for cash collection skipped or failed: ${err.message}`);
+        });
+    }
 
     return {
       message: 'Cash collected successfully',

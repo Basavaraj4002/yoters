@@ -346,5 +346,52 @@ export class TableQrApiClient {
   }
 }
 
+export interface RestaurantSettlementRecord {
+  id: string;
+  settlementReference: string;
+  restaurantId: string;
+  periodStart: string;
+  periodEnd: string;
+  grossOrderValuePaise: number;
+  platformCommissionPaise: number;
+  taxOnCommissionPaise: number;
+  cashCollectedPaise: number;
+  totalRefundsPaise: number;
+  netPayoutPaise: number;
+  status: string;
+  policyBlockedReason?: string;
+  payoutTransactionRef?: string;
+  disbursedAt?: string;
+  createdAt: string;
+  _count?: { items: number };
+}
+
+export class SettlementApiClient {
+  private static getHeaders(token?: string) {
+    return {
+      'Content-Type': 'application/json',
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    };
+  }
+
+  static async fetchRestaurantSettlements(
+    restaurantId: string,
+    params?: { status?: string; page?: number; limit?: number },
+    token?: string,
+  ): Promise<{ items: RestaurantSettlementRecord[]; total: number; totalPages: number }> {
+    const url = new URL(`${API_BASE_URL}/restaurants/${restaurantId}/settlements`);
+    if (params?.status && params.status !== 'ALL') url.searchParams.append('status', params.status);
+    if (params?.page) url.searchParams.append('page', params.page.toString());
+    if (params?.limit) url.searchParams.append('limit', params.limit.toString());
+
+    const res = await fetch(url.toString(), {
+      headers: this.getHeaders(token),
+    });
+    const json = await res.json();
+    if (!res.ok) throw new Error(json.message || 'Failed to fetch settlements');
+    return json.data || json;
+  }
+}
+
 
 

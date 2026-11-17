@@ -12,15 +12,20 @@ import {
   KitchenOrder,
   OrderStatus,
   FulfilmentType,
+  SettlementApiClient,
+  RestaurantSettlementRecord,
 } from '../lib/api';
 
 export default function RestaurantDashboard() {
   const [restaurantId, setRestaurantId] = useState<string>('c1a2b3d4-0000-0000-0000-000000000001');
   const [token, setToken] = useState<string>('');
-  const [activeTab, setActiveTab] = useState<'KDS' | 'ITEMS' | 'CATEGORIES' | 'TABLES'>('KDS');
+  const [activeTab, setActiveTab] = useState<'KDS' | 'ITEMS' | 'CATEGORIES' | 'TABLES' | 'FINANCE'>('KDS');
   const [loading, setLoading] = useState<boolean>(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
+
+  // Settlements / Finance State
+  const [settlements, setSettlements] = useState<RestaurantSettlementRecord[]>([]);
 
   // KDS State
   const [orders, setOrders] = useState<KitchenOrder[]>([]);
@@ -71,7 +76,7 @@ export default function RestaurantDashboard() {
 
       const params = new URLSearchParams(window.location.search);
       const tab = params.get('tab');
-      if (tab === 'TABLES' || tab === 'ITEMS' || tab === 'CATEGORIES' || tab === 'KDS') {
+      if (tab === 'TABLES' || tab === 'ITEMS' || tab === 'CATEGORIES' || tab === 'KDS' || tab === 'FINANCE') {
         setActiveTab(tab as any);
       }
     }
@@ -82,10 +87,29 @@ export default function RestaurantDashboard() {
       loadOrders();
     } else if (activeTab === 'TABLES') {
       loadTables();
+    } else if (activeTab === 'FINANCE') {
+      loadSettlements();
     } else {
       loadMenuData();
     }
   }, [restaurantId, token, activeTab, kdsStatusFilter]);
+
+  const loadSettlements = async () => {
+    setLoading(true);
+    setErrorMsg(null);
+    try {
+      const res = await SettlementApiClient.fetchRestaurantSettlements(
+        restaurantId,
+        undefined,
+        token || undefined,
+      );
+      setSettlements(res.items || []);
+    } catch (err: any) {
+      setErrorMsg(`Failed to load settlement statements: ${err.message}`);
+    } finally {
+      setLoading(false);
+    }
+  };
 
   // Load Dine-In Tables
   const loadTables = async () => {
@@ -474,6 +498,21 @@ export default function RestaurantDashboard() {
             }}
           >
             🪑 Tables & QR ({tables.length})
+          </button>
+          <button
+            onClick={() => setActiveTab('FINANCE')}
+            style={{
+              padding: '0.75rem 1.5rem',
+              fontWeight: 600,
+              fontSize: '1rem',
+              border: 'none',
+              backgroundColor: 'transparent',
+              borderBottom: activeTab === 'FINANCE' ? '3px solid #ea580c' : '3px solid transparent',
+              color: activeTab === 'FINANCE' ? '#ea580c' : '#64748b',
+              cursor: 'pointer',
+            }}
+          >
+            💰 Payouts & Settlements ({settlements.length})
           </button>
         </div>
 
@@ -1274,6 +1313,181 @@ export default function RestaurantDashboard() {
                 ))}
               </div>
             )}
+          </div>
+        )}
+
+        {/* TAB 5: FINANCE & SETTLEMENT PAYOUTS (Phase 6) */}
+        {activeTab === 'FINANCE' && (
+          <div>
+            <div
+              style={{
+                display: 'flex',
+                justifyContent: 'space-between',
+                alignItems: 'center',
+                marginBottom: '1.5rem',
+              }}
+            >
+              <div>
+                <h2 style={{ margin: '0 0 0.25rem 0', color: '#0f172a' }}>Financial Statements & Payouts</h2>
+                <p style={{ margin: 0, color: '#64748b', fontSize: '0.875rem' }}>
+                  Track gross order sales, cash collected by staff, platform commission deductions, and official bank disbursement payouts.
+                </p>
+              </div>
+              <button
+                onClick={loadSettlements}
+                style={{
+                  backgroundColor: '#ffffff',
+                  border: '1px solid #cbd5e1',
+                  padding: '0.5rem 1rem',
+                  borderRadius: '6px',
+                  fontWeight: 600,
+                  fontSize: '0.875rem',
+                  cursor: 'pointer',
+                }}
+              >
+                🔄 Refresh Statements
+              </button>
+            </div>
+
+            {/* Financial KPI Summary Cards */}
+            <div
+              style={{
+                display: 'grid',
+                gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))',
+                gap: '1rem',
+                marginBottom: '1.5rem',
+              }}
+            >
+              <div style={{ backgroundColor: '#ffffff', padding: '1.25rem', borderRadius: '8px', border: '1px solid #e2e8f0' }}>
+                <div style={{ fontSize: '0.8rem', color: '#64748b', fontWeight: 600 }}>TOTAL GROSS SALES</div>
+                <div style={{ fontSize: '1.6rem', fontWeight: 800, color: '#0f172a', marginTop: '0.25rem' }}>
+                  ₹{(settlements.reduce((sum, s) => sum + s.grossOrderValuePaise, 0) / 100).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                </div>
+                <div style={{ fontSize: '0.75rem', color: '#94a3b8', marginTop: '0.25rem' }}>
+                  Across {settlements.length} settlement cycles
+                </div>
+              </div>
+
+              <div style={{ backgroundColor: '#ffffff', padding: '1.25rem', borderRadius: '8px', border: '1px solid #e2e8f0' }}>
+                <div style={{ fontSize: '0.8rem', color: '#64748b', fontWeight: 600 }}>DIRECT CASH COLLECTED</div>
+                <div style={{ fontSize: '1.6rem', fontWeight: 800, color: '#2563eb', marginTop: '0.25rem' }}>
+                  ₹{(settlements.reduce((sum, s) => sum + s.cashCollectedPaise, 0) / 100).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                </div>
+                <div style={{ fontSize: '0.75rem', color: '#94a3b8', marginTop: '0.25rem' }}>
+                  Collected directly by restaurant staff
+                </div>
+              </div>
+
+              <div style={{ backgroundColor: '#ffffff', padding: '1.25rem', borderRadius: '8px', border: '1px solid #e2e8f0' }}>
+                <div style={{ fontSize: '0.8rem', color: '#64748b', fontWeight: 600 }}>PLATFORM COMMISSION & TAX</div>
+                <div style={{ fontSize: '1.6rem', fontWeight: 800, color: '#64748b', marginTop: '0.25rem' }}>
+                  ₹{(settlements.reduce((sum, s) => sum + s.platformCommissionPaise + s.taxOnCommissionPaise, 0) / 100).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                </div>
+                <div style={{ fontSize: '0.75rem', color: '#94a3b8', marginTop: '0.25rem' }}>
+                  Includes 18.00% GST on commission
+                </div>
+              </div>
+
+              <div style={{ backgroundColor: '#ffffff', padding: '1.25rem', borderRadius: '8px', border: '1px solid #e2e8f0' }}>
+                <div style={{ fontSize: '0.8rem', color: '#64748b', fontWeight: 600 }}>TOTAL NET BANK PAYOUTS</div>
+                <div style={{ fontSize: '1.6rem', fontWeight: 800, color: '#047857', marginTop: '0.25rem' }}>
+                  ₹{(settlements.reduce((sum, s) => sum + s.netPayoutPaise, 0) / 100).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                </div>
+                <div style={{ fontSize: '0.75rem', color: '#94a3b8', marginTop: '0.25rem' }}>
+                  Net funds disbursed to merchant bank
+                </div>
+              </div>
+            </div>
+
+            {/* Settlements Table */}
+            <div style={{ backgroundColor: '#ffffff', borderRadius: '8px', border: '1px solid #e2e8f0', padding: '1.25rem' }}>
+              <h3 style={{ margin: '0 0 1rem 0', fontSize: '1.1rem', color: '#0f172a' }}>Settlement Cycle Statements</h3>
+              <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left', fontSize: '0.85rem' }}>
+                <thead>
+                  <tr style={{ backgroundColor: '#f8fafc', borderBottom: '2px solid #e2e8f0', color: '#475569' }}>
+                    <th style={{ padding: '0.6rem 0.75rem' }}>Reference</th>
+                    <th style={{ padding: '0.6rem 0.75rem' }}>Settlement Period</th>
+                    <th style={{ padding: '0.6rem 0.75rem', textAlign: 'right' }}>Gross Sales (₹)</th>
+                    <th style={{ padding: '0.6rem 0.75rem', textAlign: 'right' }}>Cash Retained (₹)</th>
+                    <th style={{ padding: '0.6rem 0.75rem', textAlign: 'right' }}>Platform Fees (₹)</th>
+                    <th style={{ padding: '0.6rem 0.75rem', textAlign: 'right' }}>Net Bank Payout (₹)</th>
+                    <th style={{ padding: '0.6rem 0.75rem' }}>Status</th>
+                    <th style={{ padding: '0.6rem 0.75rem' }}>Bank Reference / UTR</th>
+                    <th style={{ padding: '0.6rem 0.75rem' }}>Disbursed Date</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {settlements.map((s) => (
+                    <tr key={s.id} style={{ borderBottom: '1px solid #f1f5f9' }}>
+                      <td style={{ padding: '0.6rem 0.75rem', fontWeight: 700 }}>
+                        <code>{s.settlementReference}</code>
+                      </td>
+                      <td style={{ padding: '0.6rem 0.75rem', color: '#475569', fontSize: '0.8rem' }}>
+                        {new Date(s.periodStart).toLocaleDateString()} — {new Date(s.periodEnd).toLocaleDateString()}
+                      </td>
+                      <td style={{ padding: '0.6rem 0.75rem', textAlign: 'right', fontWeight: 600 }}>
+                        ₹{(s.grossOrderValuePaise / 100).toFixed(2)}
+                      </td>
+                      <td style={{ padding: '0.6rem 0.75rem', textAlign: 'right', color: '#2563eb' }}>
+                        -₹{(s.cashCollectedPaise / 100).toFixed(2)}
+                      </td>
+                      <td style={{ padding: '0.6rem 0.75rem', textAlign: 'right', color: '#64748b' }}>
+                        -₹{((s.platformCommissionPaise + s.taxOnCommissionPaise) / 100).toFixed(2)}
+                      </td>
+                      <td style={{ padding: '0.6rem 0.75rem', textAlign: 'right', fontWeight: 800, color: '#047857' }}>
+                        ₹{(s.netPayoutPaise / 100).toFixed(2)}
+                      </td>
+                      <td style={{ padding: '0.6rem 0.75rem' }}>
+                        <span
+                          style={{
+                            padding: '0.2rem 0.5rem',
+                            borderRadius: '4px',
+                            fontSize: '0.75rem',
+                            fontWeight: 700,
+                            backgroundColor:
+                              s.status === 'DISBURSED'
+                                ? '#dcfce7'
+                                : s.status === 'APPROVED'
+                                ? '#dbeafe'
+                                : s.status === 'BLOCKED_PENDING_POLICY'
+                                ? '#fee2e2'
+                                : '#fef9c3',
+                            color:
+                              s.status === 'DISBURSED'
+                                ? '#166534'
+                                : s.status === 'APPROVED'
+                                ? '#1e40af'
+                                : s.status === 'BLOCKED_PENDING_POLICY'
+                                ? '#991b1b'
+                                : '#854d0e',
+                          }}
+                        >
+                          {s.status}
+                        </span>
+                        {s.policyBlockedReason && (
+                          <div style={{ fontSize: '0.7rem', color: '#dc2626', marginTop: '0.2rem' }}>
+                            {s.policyBlockedReason}
+                          </div>
+                        )}
+                      </td>
+                      <td style={{ padding: '0.6rem 0.75rem', fontSize: '0.8rem', color: '#475569' }}>
+                        {s.payoutTransactionRef || '—'}
+                      </td>
+                      <td style={{ padding: '0.6rem 0.75rem', color: '#64748b', fontSize: '0.8rem' }}>
+                        {s.disbursedAt ? new Date(s.disbursedAt).toLocaleString() : 'Pending'}
+                      </td>
+                    </tr>
+                  ))}
+                  {settlements.length === 0 && (
+                    <tr>
+                      <td colSpan={9} style={{ textAlign: 'center', padding: '2rem', color: '#94a3b8' }}>
+                        No settlement statements generated for this restaurant yet.
+                      </td>
+                    </tr>
+                  )}
+                </tbody>
+              </table>
+            </div>
           </div>
         )}
       </div>

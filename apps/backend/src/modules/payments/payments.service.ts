@@ -11,12 +11,13 @@ import {
 import { ConfigService } from '@nestjs/config';
 import { PrismaService } from '../database/prisma.service';
 import { AuditService } from '../audit/audit.service';
+import { LedgerService } from '../ledger/ledger.service';
 import {
   IPaymentGateway,
   PAYMENT_GATEWAY_TOKEN,
 } from './interfaces/payment-gateway.interface';
 import { VerifyPaymentDto } from './dto/payment.dto';
-import { PaymentStatus, CheckoutStatus, PaymentMethod, RefundStatus } from '@prisma/client';
+import { PaymentStatus, CheckoutStatus, PaymentMethod, RefundStatus, Prisma } from '@prisma/client';
 
 @Injectable()
 export class PaymentsService {
@@ -29,6 +30,8 @@ export class PaymentsService {
     private readonly paymentGateway: IPaymentGateway,
     @Optional()
     private readonly configService?: ConfigService,
+    @Optional()
+    private readonly ledgerService?: LedgerService,
   ) {}
 
   async createPaymentOrder(checkoutId: string, userId: string) {
@@ -87,7 +90,15 @@ export class PaymentsService {
 
     const payment = await this.prisma.payment.findUnique({
       where: { checkoutId },
-      include: { checkout: true },
+      include: {
+        checkout: {
+          include: {
+            orders: {
+              select: { restaurantId: true, totalAmountPaise: true },
+            },
+          },
+        },
+      },
     });
 
     if (!payment || payment.checkout.userId !== userId) {
@@ -148,6 +159,23 @@ export class PaymentsService {
           },
         },
       });
+
+      if (this.ledgerService) {
+        await this.ledgerService.recordOnlinePaymentCaptured(
+          {
+            paymentId: payment.id,
+            checkoutId,
+            amountPaise: payment.amountPaise,
+            checkoutCode: payment.checkout.checkoutCode,
+            childOrders:
+              payment.checkout.orders?.map((o) => ({
+                restaurantId: o.restaurantId,
+                amountPaise: o.totalAmountPaise,
+              })) || [],
+          },
+          tx,
+        );
+      }
     });
 
     await this.auditService.logAction({
@@ -209,6 +237,15 @@ export class PaymentsService {
 
     const payment = await this.prisma.payment.findFirst({
       where: { gatewayOrderId },
+      include: {
+        checkout: {
+          include: {
+            orders: {
+              select: { restaurantId: true, totalAmountPaise: true },
+            },
+          },
+        },
+      },
     });
 
     if (!payment) {
@@ -242,6 +279,23 @@ export class PaymentsService {
             status: CheckoutStatus.CONFIRMED,
           },
         });
+
+        if (this.ledgerService && payment.checkout) {
+          await this.ledgerService.recordOnlinePaymentCaptured(
+            {
+              paymentId: payment.id,
+              checkoutId: payment.checkoutId,
+              amountPaise: payment.amountPaise,
+              checkoutCode: payment.checkout.checkoutCode,
+              childOrders:
+                payment.checkout.orders?.map((o) => ({
+                  restaurantId: o.restaurantId,
+                  amountPaise: o.totalAmountPaise,
+                })) || [],
+            },
+            tx,
+          );
+        }
       } else if (eventType === 'payment.failed') {
         await tx.payment.update({
           where: { id: payment.id },
@@ -278,6 +332,38 @@ export class PaymentsService {
               where: { gatewayRefundId: payloadRefundId },
               data: { status: RefundStatus.PROCESSED },
             });
+          }
+
+          const processedRefunds = await tx.refund.findMany({
+            where: {
+              paymentId: payment.id,
+              status: RefundStatus.PROCESSED,
+            },
+          });
+          const totalRefundedPaise = (processedRefunds || []).reduce((sum, r) => sum + r.amountPaise, 0);
+          const newStatus =
+            totalRefundedPaise >= payment.amountPaise
+              ? PaymentStatus.REFUNDED
+              : PaymentStatus.PARTIALLY_REFUNDED;
+
+          await tx.payment.update({
+            where: { id: payment.id },
+            data: { status: newStatus },
+          });
+
+          if (this.ledgerService) {
+            for (const r of processedRefunds) {
+              await this.ledgerService.recordRefundProcessedEntry(
+                {
+                  refundId: r.id,
+                  orderId: r.orderId,
+                  paymentId: payment.id,
+                  amountPaise: r.amountPaise,
+                  reason: r.reason || 'Webhook processed refund',
+                },
+                tx,
+              );
+            }
           }
         }
       } else if (eventType === 'refund.failed') {
@@ -463,6 +549,35 @@ export class PaymentsService {
         },
       });
 
+      if (updatedRefund.status === RefundStatus.PROCESSED) {
+        const processedRefunds = await this.prisma.refund.findMany({
+          where: {
+            paymentId: payment.id,
+            status: RefundStatus.PROCESSED,
+          },
+        });
+        const totalRefundedPaise = (processedRefunds || []).reduce((sum, r) => sum + r.amountPaise, 0);
+        const newStatus =
+          totalRefundedPaise >= payment.amountPaise
+            ? PaymentStatus.REFUNDED
+            : PaymentStatus.PARTIALLY_REFUNDED;
+
+        await this.prisma.payment.update({
+          where: { id: payment.id },
+          data: { status: newStatus },
+        });
+
+        if (this.ledgerService) {
+          await this.ledgerService.recordRefundProcessedEntry({
+            refundId: updatedRefund.id,
+            orderId: order.id,
+            paymentId: payment.id,
+            amountPaise: refundRecord.amountPaise,
+            reason,
+          });
+        }
+      }
+
       await this.auditService.logAction({
         actorId,
         action: reservationResult.isRetry ? 'REFUND_RETRY_PROCESSED' : 'REFUND_PROCESSED',
@@ -523,6 +638,158 @@ export class PaymentsService {
       where: { orderId },
       orderBy: { createdAt: 'desc' },
     });
+  }
+
+  async adminInitiateRefund(params: {
+    orderId: string;
+    amountPaise: number;
+    reason: string;
+    actorId: string;
+    ipAddress?: string;
+  }) {
+    return this.initiateOrderRefund(
+      params.orderId,
+      params.amountPaise,
+      `[ADMIN OVERRIDE] ${params.reason}`,
+      params.actorId,
+      params.ipAddress,
+    );
+  }
+
+  async getAdminPayments(query: {
+    status?: PaymentStatus;
+    paymentMethod?: PaymentMethod;
+    page?: number;
+    limit?: number;
+  }) {
+    const page = Math.max(1, query.page || 1);
+    const limit = Math.min(100, Math.max(1, query.limit || 20));
+    const skip = (page - 1) * limit;
+
+    const where: Prisma.PaymentWhereInput = {};
+    if (query.status) where.status = query.status;
+    if (query.paymentMethod) where.paymentMethod = query.paymentMethod;
+
+    const [items, total] = await Promise.all([
+      this.prisma.payment.findMany({
+        where,
+        skip,
+        take: limit,
+        orderBy: { createdAt: 'desc' },
+        include: {
+          checkout: {
+            select: {
+              id: true,
+              checkoutCode: true,
+              userId: true,
+              status: true,
+              orders: {
+                select: {
+                  id: true,
+                  orderNumber: true,
+                  restaurantId: true,
+                  totalAmountPaise: true,
+                  restaurant: { select: { id: true, name: true } },
+                },
+              },
+            },
+          },
+          refunds: true,
+        },
+      }),
+      this.prisma.payment.count({ where }),
+    ]);
+
+    return { items, total, page, limit, totalPages: Math.ceil(total / limit) };
+  }
+
+  async getAdminCashCollections(query: {
+    restaurantId?: string;
+    page?: number;
+    limit?: number;
+  }) {
+    const page = Math.max(1, query.page || 1);
+    const limit = Math.min(100, Math.max(1, query.limit || 20));
+    const skip = (page - 1) * limit;
+
+    const where: Prisma.CashCollectionWhereInput = {};
+    if (query.restaurantId) {
+      where.order = { restaurantId: query.restaurantId };
+    }
+
+    const [items, total] = await Promise.all([
+      this.prisma.cashCollection.findMany({
+        where,
+        skip,
+        take: limit,
+        orderBy: { collectedAt: 'desc' },
+        include: {
+          order: {
+            select: {
+              id: true,
+              orderNumber: true,
+              restaurantId: true,
+              totalAmountPaise: true,
+              restaurant: { select: { id: true, name: true } },
+            },
+          },
+          collector: {
+            select: {
+              id: true,
+              phone: true,
+              profile: { select: { firstName: true, lastName: true } },
+            },
+          },
+        },
+      }),
+      this.prisma.cashCollection.count({ where }),
+    ]);
+
+    return { items, total, page, limit, totalPages: Math.ceil(total / limit) };
+  }
+
+  async getAdminRefunds(query: {
+    status?: RefundStatus;
+    page?: number;
+    limit?: number;
+  }) {
+    const page = Math.max(1, query.page || 1);
+    const limit = Math.min(100, Math.max(1, query.limit || 20));
+    const skip = (page - 1) * limit;
+
+    const where: Prisma.RefundWhereInput = {};
+    if (query.status) where.status = query.status;
+
+    const [items, total] = await Promise.all([
+      this.prisma.refund.findMany({
+        where,
+        skip,
+        take: limit,
+        orderBy: { createdAt: 'desc' },
+        include: {
+          order: {
+            select: {
+              id: true,
+              orderNumber: true,
+              restaurantId: true,
+              totalAmountPaise: true,
+              restaurant: { select: { id: true, name: true } },
+            },
+          },
+          payment: {
+            select: {
+              id: true,
+              gatewayPaymentId: true,
+              amountPaise: true,
+              status: true,
+            },
+          },
+        },
+      }),
+      this.prisma.refund.count({ where }),
+    ]);
+
+    return { items, total, page, limit, totalPages: Math.ceil(total / limit) };
   }
 }
 

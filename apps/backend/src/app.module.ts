@@ -16,6 +16,8 @@ import { AdminModule } from './modules/admin/admin.module';
 import { CheckoutModule } from './modules/checkout/checkout.module';
 import { OrdersModule } from './modules/orders/orders.module';
 import { PaymentsModule } from './modules/payments/payments.module';
+import { LedgerModule } from './modules/ledger/ledger.module';
+import { SettlementsModule } from './modules/settlements/settlements.module';
 import { QrModule } from './modules/qr/qr.module';
 import { NotificationsModule } from './modules/notifications/notifications.module';
 
@@ -42,6 +44,8 @@ import { NotificationsModule } from './modules/notifications/notifications.modul
     CheckoutModule,
     OrdersModule,
     PaymentsModule,
+    LedgerModule,
+    SettlementsModule,
     QrModule,
     NotificationsModule,
     HealthModule,
