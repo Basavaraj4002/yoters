@@ -56,6 +56,7 @@ describe('SettlementsService (Unit Tests)', () => {
     configService = {
       get: jest.fn().mockImplementation((key: string, defaultVal?: any) => {
         if (key === 'finance.gstRateBps') return 1800; // 18% GST
+        if (key === 'finance.taxPolicyApproved') return true;
         return defaultVal;
       }),
     };
@@ -199,6 +200,17 @@ describe('SettlementsService (Unit Tests)', () => {
         service.approveSettlement('settle-blocked', 'admin-finance-1'),
       ).rejects.toThrow(BadRequestException);
     });
+
+    it('should REJECT approving settlement when tax policy is unapproved/undecided', async () => {
+      configService.get.mockImplementationOnce((key: string) => {
+        if (key === 'finance.taxPolicyApproved') return false;
+        return null;
+      });
+
+      await expect(
+        service.approveSettlement('settle-any', 'admin-finance-1'),
+      ).rejects.toThrow(/tax policy is unapproved\/undecided/i);
+    });
   });
 
   describe('recordManualDisbursement', () => {
@@ -274,6 +286,21 @@ describe('SettlementsService (Unit Tests)', () => {
           'admin-1',
         ),
       ).rejects.toThrow(BadRequestException);
+    });
+
+    it('should REJECT disbursement when tax policy is unapproved/undecided', async () => {
+      configService.get.mockImplementationOnce((key: string) => {
+        if (key === 'finance.taxPolicyApproved') return false;
+        return null;
+      });
+
+      await expect(
+        service.recordManualDisbursement(
+          'settle-any',
+          { payoutTransactionRef: 'UTR-1234' },
+          'admin-1',
+        ),
+      ).rejects.toThrow(/tax policy is unapproved\/undecided/i);
     });
   });
 

@@ -31,8 +31,16 @@ An order $O_i$ is eligible for inclusion in settlement batch $S$ if and only if:
 Commission and tax rates are expressed dynamically in Basis Points ($1\% = 100\text{ bps}$):
 1. **Platform Commission**:
    $$\text{CommissionPaise} = \left\lfloor \frac{\text{GrossPaise} \times \text{CommissionBps}}{10000} + 0.5 \right\rfloor$$
-2. **GST Output on Commission (18% under Indian GST Law)**:
+2. **GST Output on Commission (Configurable & Policy-Guarded)**:
    $$\text{TaxPaise} = \left\lfloor \frac{\text{CommissionPaise} \times \text{GstRateBps}}{10000} + 0.5 \right\rfloor$$
+
+> [!IMPORTANT]
+> **GST Policy Status and Provisional Guardrails**:
+> - The GST rate is dynamically configurable via `FINANCE_GST_RATE_BPS` (defaults to 1800 bps / 18% if unspecified).
+> - Platform tax policy approval is governed by `FINANCE_TAX_POLICY_APPROVED` (boolean).
+> - **Unapproved Policy Handling**: Because formal corporate tax sign-off on the exact tax base (e.g., GST strictly on platform commission vs. Section 9(5) ECO restaurant service rules vs. Section 52 TCS) is pending, any settlement generated while `taxPolicyApproved` is `false` is automatically marked as `BLOCKED_PENDING_POLICY` with statement notes explicitly labeled:
+>   `[PROVISIONAL TAX] Tax on commission calculated at provisional <bps> bps pending approved corporate tax policy.`
+> - Both `approveSettlement()` and `recordManualDisbursement()` strictly block execution and throw `BadRequestException` when `taxPolicyApproved` is `false`, preventing unauthorized or irreversible bank disbursements based on unapproved tax assumptions.
 
 ### 2.4 Net Merchant Payout
 Physical cash already collected and retained in the restaurant cash drawer is subtracted from the payout obligation. Any processed refunds are also deducted:
@@ -46,15 +54,15 @@ If $\text{NetPayoutPaise} < 0$, the restaurant retains more cash than their net 
 
 ```mermaid
 stateDiagram-v2
-    [*] --> DRAFT : generateSettlementBatch()
-    [*] --> BLOCKED_PENDING_POLICY : Commission Unconfigured / Invalid
+    [*] --> DRAFT : generateSettlementBatch() [Policy Approved]
+    [*] --> BLOCKED_PENDING_POLICY : Commission Unconfigured OR Tax Policy Unapproved
     
     BLOCKED_PENDING_POLICY --> CANCELLED : Admin Cancels Batch
     
-    DRAFT --> APPROVED : approveSettlement() [Admin Check]
+    DRAFT --> APPROVED : approveSettlement() [Admin Check + Approved Policy]
     DRAFT --> CANCELLED : cancelSettlement() [Orders Released]
     
-    APPROVED --> DISBURSED : recordManualDisbursement() [With UTR]
+    APPROVED --> DISBURSED : recordManualDisbursement() [With UTR + Approved Policy]
     APPROVED --> CANCELLED : cancelSettlement() [Orders Released]
     
     DISBURSED --> [*] : Double-Entry Ledger Disbursed
@@ -62,9 +70,9 @@ stateDiagram-v2
 ```
 
 ### State Definitions:
-1. `DRAFT`: Batch generated, financial computations verified, orders locked into settlement items.
-2. `BLOCKED_PENDING_POLICY`: The restaurant's `commissionRatePercentage` is null, unconfigured, or invalid. Payout calculation is suspended until the contractual policy is configured by administrators. Approval is strictly blocked.
-3. `APPROVED`: Financial administrator has verified the itemized statements and authorized disbursement.
+1. `DRAFT`: Batch generated, financial computations verified, orders locked into settlement items, tax policy verified as approved.
+2. `BLOCKED_PENDING_POLICY`: Either the restaurant's `commissionRatePercentage` is null/unconfigured, OR `taxPolicyApproved` is `false`. Payout calculation is suspended or flagged as provisional until policy is approved by administrators. Approval and disbursement are strictly blocked.
+3. `APPROVED`: Financial administrator has verified the itemized statements, tax policy is verified as approved, and authorized disbursement.
 4. `DISBURSED`: Funds have been transferred via bank transfer; UTR reference recorded; balanced double-entry journal entry posted to general ledger.
 5. `CANCELLED`: Batch abandoned before disbursement; child settlement items are deleted and orders are returned to the unsettled pool.
 

@@ -16,8 +16,8 @@ Key platform financial protections implemented:
 2. **Double-Entry General Ledger**: Every financial event posts a balanced journal entry ($\sum \text{Debits} = \sum \text{Credits}$). Unbalanced postings are rejected by database constraints and service-level invariant checks.
 3. **Cash Collection Engine**: Utilizes PostgreSQL row-level locks (`SELECT ... FOR UPDATE`) to prevent concurrent race conditions, duplicate collections, or overcollections.
 4. **Automated Child-Order Refund on Restaurant Rejection**: Rejection of an order paid online automatically triggers an isolated gateway refund for that child order's total value without mutating sibling orders.
-5. **Restaurant Settlement Engine**: Aggregates fulfilled orders over billing periods, deducts platform commission (in basis points) and GST (18%), offsets physical cash retained in the restaurant till, accounts for refunds, and halts with `BLOCKED_PENDING_POLICY` if a restaurant's contractual commission rate is unconfigured.
-6. **Manual Bank Disbursement Workflow**: Payouts are executed outside the gateway via corporate banking; administrators record verifiable UTR reference numbers to disburse settlements and trigger double-entry journal entries.
+5. **Restaurant Settlement Engine**: Aggregates fulfilled orders over billing periods, deducts platform commission (in basis points) and GST (configurable, defaulting to 18%), offsets physical cash retained in the restaurant till, accounts for refunds, and halts with `BLOCKED_PENDING_POLICY` if a restaurant's contractual commission rate is unconfigured or if corporate tax policy is unapproved (`FINANCE_TAX_POLICY_APPROVED !== 'true'`).
+6. **Manual Bank Disbursement Workflow**: Payouts are executed outside the gateway via corporate banking; administrators record verifiable UTR reference numbers to disburse settlements and trigger double-entry journal entries. Approval and disbursement are strictly blocked when tax policy is unapproved.
 7. **Admin Financial Dashboard**: Full-featured financial console with KPIs, real-time general ledger balances, and management modals for batch generation, UTR disbursement, and reconciliation exception resolution.
 8. **Restaurant Financial Portal**: Dedicated finance view in the restaurant dashboard giving merchants transparent access to gross sales, cash retained, commission deductions, and downloadable settlement cycle statements.
 
@@ -69,14 +69,16 @@ Key platform financial protections implemented:
 
 ## 3. Verification & Acceptance Evidence
 
-1. **Double-Entry Ledger Integrity**: Tested against real PostgreSQL 17 cluster; unbalanced journal entries are strictly rejected (`BadRequestException`).
-2. **Automated Rejection Refund**: Tested and verified; when restaurant rejects an order paid via Razorpay, a child-order refund is automatically initiated, and the payment status updates to `REFUNDED`.
+1. **Double-Entry Ledger Integrity**: Tested against live PostgreSQL 17 cluster; unbalanced journal entries are strictly rejected (`BadRequestException`). Historical entries are immutable and adjust balances via balanced offset entries.
+2. **Automated & Partial Refunds**: Tested and verified; when a restaurant rejects an order paid via Razorpay, a child-order refund is automatically initiated, and payment status updates to `REFUNDED`. Partial refunds update to `PARTIALLY_REFUNDED`, and refunds exceeding remaining balance are blocked. Concurrent refunds are serialized via row-level locks (`SELECT ... FOR UPDATE`).
 3. **Cash Collection Invariant**: Tested and verified; multiple or over-collection attempts on an order are strictly rejected.
-4. **Policy Guardrail**: Tested and verified; when a restaurant has unconfigured commission, settlement generates as `BLOCKED_PENDING_POLICY` and approval is blocked.
+4. **GST & Commission Policy Guardrails**: Tested and verified; when a restaurant has unconfigured commission or when platform tax policy is unapproved (`FINANCE_TAX_POLICY_APPROVED !== 'true'`), settlements are marked `BLOCKED_PENDING_POLICY` with `[PROVISIONAL TAX]` notes, and both approval and disbursement are strictly blocked.
 5. **Manual UTR Disbursement**: Tested and verified; recording UTR marks settlement as `DISBURSED` and writes balanced journal entries clearing merchant payables against bank and commission accounts.
-6. **Reconciliation Exceptions**: Tested and verified; exceptions are tracked, queried, and resolved with administrator audit logging.
-7. **Monorepo Build Status**: All four workspaces compile cleanly without errors.
-8. **Test Suite Status**: 232 unit tests + 10 PostgreSQL 17 integration tests = 242 tests passing (100% pass rate).
+6. **Authorization & Tenant Security**: Tested and verified; cross-restaurant financial settlement access is blocked with `ForbiddenException`, while tenant access to own statements is permitted. Admin endpoints strictly enforce `ADMIN` role.
+7. **Reconciliation Exceptions & Audit Trail**: Tested and verified; exceptions are tracked, queried, and resolved with administrator audit logging across all financial event types.
+8. **Monorepo Build Status**: All four workspaces compile cleanly without errors (NestJS backend, Admin Next.js dashboard, Restaurant Next.js dashboard, QR ordering Next.js web app).
+9. **Test Suite Status**: 234 unit tests + 21 PostgreSQL 17 integration tests = 255 backend tests passing (100% pass rate). 29 Flutter customer app tests passing (100% pass rate).
+10. **Razorpay Sandbox Limitation**: Documented that local sandbox placeholder credentials preclude live external gateway calls; all HMAC SHA-256 signature verifications, webhook workflows, replay idempotency, and retry logics are comprehensively verified in integration and unit suites.
 
 ---
 

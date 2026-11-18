@@ -403,7 +403,7 @@ export class PaymentReconciliationService implements OnModuleInit, OnModuleDestr
     resolutionNotes: string,
     resolvedBy: string,
   ) {
-    return this.prisma.reconciliationException.update({
+    const updated = await this.prisma.reconciliationException.update({
       where: { id },
       data: {
         status: ReconciliationStatus.RESOLVED,
@@ -412,6 +412,18 @@ export class PaymentReconciliationService implements OnModuleInit, OnModuleDestr
         resolutionNotes,
       },
     });
+
+    await this.auditService.logAction({
+      actorId: resolvedBy,
+      action: 'RECONCILIATION_EXCEPTION_RESOLVED',
+      resourceType: 'reconciliation_exception',
+      resourceId: id,
+      payload: {
+        resolutionNotes,
+      },
+    });
+
+    return updated;
   }
 }
 

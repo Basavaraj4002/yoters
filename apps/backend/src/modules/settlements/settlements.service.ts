@@ -78,7 +78,8 @@ export class SettlementsService {
     }
 
     const createdSettlements: any[] = [];
-    const gstRateBps = this.configService?.get<number>('finance.gstRateBps') ?? 1800; // 18.00% GST on commission
+    const gstRateBps = this.configService?.get<number>('finance.gstRateBps') ?? 1800; // Configurable GST on commission (default 18.00%)
+    const isTaxPolicyApproved = this.configService?.get<boolean>('finance.taxPolicyApproved') ?? false;
 
     for (const restaurant of restaurants) {
       // Find all completed/fulfilled orders for this restaurant within the window that have not been settled
@@ -128,10 +129,16 @@ export class SettlementsService {
       let status: SettlementStatus = SettlementStatus.DRAFT;
       let policyBlockedReason: string | null = null;
       let commissionBps = 0;
+      let settlementNotes = 'Generated via batch job';
 
       if (isPolicyBlocked) {
         status = SettlementStatus.BLOCKED_PENDING_POLICY;
-        policyBlockedReason = 'Commission rate policy unconfigured or invalid for restaurant';
+        policyBlockedReason = !isTaxPolicyApproved
+          ? 'Commission rate policy unconfigured; Tax policy is unapproved/undecided'
+          : 'Commission rate policy unconfigured or invalid for restaurant';
+        settlementNotes = !isTaxPolicyApproved
+          ? '[PROVISIONAL TAX] Settlement generated with policy block: Commission unconfigured and tax policy unapproved'
+          : 'Settlement generated with policy block: Commission rate unconfigured';
         netPayoutPaise = 0;
       } else {
         commissionBps = Math.round(commissionRate * 100); // 10.00% -> 1000 bps
@@ -148,6 +155,13 @@ export class SettlementsService {
 
         // If restaurant collected more cash than net earnings, net payout is 0 (positive invariant)
         netPayoutPaise = Math.max(0, calculatedNet);
+
+        // If tax policy is undecided / unapproved, clearly flag as provisional and block disbursement
+        if (!isTaxPolicyApproved) {
+          status = SettlementStatus.BLOCKED_PENDING_POLICY;
+          policyBlockedReason = 'Tax policy is unapproved/undecided (FINANCE_TAX_POLICY_APPROVED is not true). Settlement disbursement is blocked pending approved tax policy';
+          settlementNotes = `[PROVISIONAL TAX] Tax on commission calculated at provisional ${gstRateBps} bps pending approved corporate tax policy. Settlement disbursement is blocked until tax treatment is approved.`;
+        }
       }
 
       const settlementRef = `SETTLE-${restaurant.id.substring(0, 8).toUpperCase()}-${Date.now()}`;
@@ -168,7 +182,7 @@ export class SettlementsService {
             netPayoutPaise,
             status,
             policyBlockedReason,
-            notes: isPolicyBlocked ? 'Settlement generated with policy block' : 'Generated via batch job',
+            notes: settlementNotes,
           },
         });
 
@@ -299,6 +313,13 @@ export class SettlementsService {
   }
 
   async approveSettlement(settlementId: string, adminUserId: string, ipAddress?: string) {
+    const isTaxPolicyApproved = this.configService?.get<boolean>('finance.taxPolicyApproved') ?? false;
+    if (!isTaxPolicyApproved) {
+      throw new BadRequestException(
+        'Cannot approve settlement: Platform tax policy is unapproved/undecided. Settlement approval based on unapproved tax assumptions is prohibited.',
+      );
+    }
+
     const settlement = await this.prisma.restaurantSettlement.findUnique({
       where: { id: settlementId },
     });
@@ -351,6 +372,13 @@ export class SettlementsService {
     adminUserId: string,
     ipAddress?: string,
   ) {
+    const isTaxPolicyApproved = this.configService?.get<boolean>('finance.taxPolicyApproved') ?? false;
+    if (!isTaxPolicyApproved) {
+      throw new BadRequestException(
+        'Cannot disburse settlement: Platform tax policy is unapproved/undecided. Settlement disbursement based on unapproved tax assumptions is prohibited.',
+      );
+    }
+
     const settlement = await this.prisma.restaurantSettlement.findUnique({
       where: { id: settlementId },
       include: { restaurant: true },

@@ -429,9 +429,12 @@ export class PaymentsService {
       return { skipped: true, reason: 'Cash order - no online payment captured' };
     }
 
-    if (payment.status !== PaymentStatus.CAPTURED) {
-      this.logger.warn(`Payment ${payment.id} for order ${orderId} is not in CAPTURED state (${payment.status}). Cannot refund.`);
-      return { skipped: true, reason: `Payment status is ${payment.status}, not CAPTURED` };
+    if (
+      payment.status !== PaymentStatus.CAPTURED &&
+      payment.status !== PaymentStatus.PARTIALLY_REFUNDED
+    ) {
+      this.logger.warn(`Payment ${payment.id} for order ${orderId} is not in CAPTURED or PARTIALLY_REFUNDED state (${payment.status}). Cannot refund.`);
+      return { skipped: true, reason: `Payment status is ${payment.status}, not CAPTURED or PARTIALLY_REFUNDED` };
     }
 
     if (!payment.gatewayPaymentId) {
@@ -488,7 +491,7 @@ export class PaymentsService {
         },
       });
 
-      const alreadyRefundedPaise = activeRefunds.reduce((sum, r) => sum + r.amountPaise, 0);
+      const alreadyRefundedPaise = (activeRefunds || []).reduce((sum, r) => sum + r.amountPaise, 0);
       const remainingBalancePaise = payment.amountPaise - alreadyRefundedPaise;
 
       if (amountPaise > remainingBalancePaise) {
@@ -612,7 +615,7 @@ export class PaymentsService {
         // Keep status as INITIATED with reservation intact so a subsequent retry or reconciliation
         // will reuse the exact same idempotency identity without double-refunding.
         this.logger.warn(
-          `Gateway refund timed out for order ${orderId} (Refund: ${refundRecord.id}). Kept in INITIATED state for safe retry: ${err.message}`,
+          `Gateway refund timed out for order ${orderId} (Refund: ${refundRecord?.id}). Kept in INITIATED state for safe retry: ${err.message}`,
         );
         throw new BadRequestException(
           `Gateway refund request timed out. Refund remains in INITIATED state for safe retry: ${err.message}`,
@@ -620,12 +623,14 @@ export class PaymentsService {
       } else {
         // DEFINITIVE GATEWAY REJECTION (e.g. 4xx error):
         // Mark refund as FAILED so that the reserved balance is released for subsequent attempts.
-        await this.prisma.refund.update({
-          where: { id: refundRecord.id },
-          data: {
-            status: RefundStatus.FAILED,
-          },
-        });
+        if (refundRecord?.id) {
+          await this.prisma.refund.update({
+            where: { id: refundRecord.id },
+            data: {
+              status: RefundStatus.FAILED,
+            },
+          });
+        }
 
         this.logger.error(`Gateway refund definitively failed for order ${orderId}: ${err.message}`);
         throw new BadRequestException(`Gateway refund initiation failed: ${err.message}`);

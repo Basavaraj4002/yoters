@@ -2,8 +2,8 @@
 
 **Product:** YOTERS — Multi-Channel Restaurant Ordering Platform  
 **Target Launch Location:** Bengaluru, Karnataka, India  
-**Last Updated:** November 17, 2026  
-**Current Phase:** Phase 6 (Payment Systems, Razorpay Gateway, Cash Collection, Refunds & Settlements) — **COMPLETED & VERIFIED**  
+**Last Updated:** November 18, 2026  
+**Current Phase:** Phase 6 (Payment Systems, Razorpay Gateway, Cash Collection, Refunds & Settlements) — **AUDITED, REMEDIATED & ACCEPTED**  
 
 ---
 
@@ -17,7 +17,7 @@
 | **Phase 3** | **Restaurant Menu Management & Price Integrity** | **COMPLETED** | 100% |
 | **Phase 4** | **Customer Flutter Application** | **COMPLETED** | 100% |
 | **Phase 5** | **Multi-Restaurant Checkout & Order Engine** | **COMPLETED (Phases 5.1, 5.2, 5.3, 5.4, 5.5 Complete)** | 100% |
-| **Phase 6** | **Payments, Razorpay, Refunds, Ledger & Settlements** | **COMPLETED & VERIFIED** | 100% |
+| **Phase 6** | **Payments, Razorpay, Refunds, Ledger & Settlements** | **AUDITED, REMEDIATED & ACCEPTED** | 100% |
 | **Phase 7** | **Restaurant Dashboard & Admin Portal (Next.js)** | Verified / Built | Completed |
 | **Phase 8** | **Customer Mobile Application (Flutter)** | Merged into Phase 4 | Completed |
 | **Phase 9** | **E2E Testing, Security Audits & Production Hardening**| Staging Ready | In Progress |
@@ -303,3 +303,29 @@ Pre-implementation audit has been completed and documented in `docs/PHASE_6_GAP_
    - 1 Real PostgreSQL 17 Integration Suite: 10 of 10 tests passed (100%).
    - Production builds across all 4 monorepo packages (`backend`, `admin-dashboard`, `restaurant-dashboard`, `qr-ordering-web`) passed cleanly with code 0.
    - Comprehensive documentation suite produced: `docs/PHASE_6_IMPLEMENTATION_REPORT.md`, `docs/PHASE_6_API_DOCUMENTATION.md`, `docs/PHASE_6_FINANCIAL_LEDGER_DESIGN.md`, `docs/PHASE_6_SETTLEMENT_DESIGN.md`, `docs/PHASE_6_TEST_REPORT.md`.
+
+---
+
+## 11. Phase 6 Final Financial Acceptance Audit Completion
+
+**Date:** November 18, 2026  
+**Status:** ALL REQUIREMENTS AUDITED, REMEDIATED & VERIFIED  
+
+### Audit Findings & Remediations:
+1. **GST and Settlement Policy Guardrails:**
+   - Verified GST rate configurability via `FINANCE_GST_RATE_BPS` (defaults to 1800 bps / 18%).
+   - Added `FINANCE_TAX_POLICY_APPROVED` configuration flag in `apps/backend/src/config/configuration.ts`.
+   - When `taxPolicyApproved` is `false`, settlement statements are labeled `[PROVISIONAL TAX]` and marked `BLOCKED_PENDING_POLICY`.
+   - Both `approveSettlement()` and `recordManualDisbursement()` strictly reject unapproved tax policy settlements with `BadRequestException`, preventing unauthorized disbursements on unapproved tax assumptions.
+2. **Razorpay Sandbox Status Documented:**
+   - Local environment contains placeholder keys (`rzp_test_placeholderKey`). Live external sandbox HTTP calls were not claimed.
+   - HMAC SHA-256 signature verification, webhook processing, replay idempotency, out-of-order handling, and refund retry flows are verified across unit and integration tests.
+3. **Comprehensive Real PostgreSQL 17 Integration Suite:**
+   - Expanded `apps/backend/test/phase6-real-postgres.integration-spec.ts` from 10 to **21 comprehensive tests**.
+   - 21 of 21 tests passed (100%) against live PostgreSQL 17 on port 5434 in 15.842s.
+   - Covers: double-entry balancing ($\sum D = \sum C$), unbalanced entry rejection, posting idempotency, offsetting reversal entries, ledger immutability, full and partial refunds (`PARTIALLY_REFUNDED` $\to$ `REFUNDED`), exceeding refundable balance blocks, concurrent refund row locking (`SELECT FOR UPDATE`), failed gateway refund retry, cash collection invariants, settlement generation, unapproved tax policy blocking, manual UTR disbursement, admin financial overview, reconciliation exception resolution, tenant and cross-restaurant authorization (`ForbiddenException`), and comprehensive financial audit logging.
+4. **Customer App Regression & Full Monorepo Builds:**
+   - Customer App: 29 of 29 Flutter unit and widget tests passed cleanly (`flutter test --no-pub`).
+   - All 4 monorepo packages compiled cleanly with Exit Code 0 (`@yoters/backend`, `@yoters/admin-dashboard`, `@yoters/restaurant-dashboard`, `@yoters/qr-ordering-web`).
+5. **Boundary Compliance:**
+   - Stopped at the Phase 6 boundary. Zero Phase 7 work initiated.
