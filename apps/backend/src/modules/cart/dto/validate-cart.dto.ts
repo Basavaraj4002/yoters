@@ -142,7 +142,7 @@ export interface UnavailableItemReport {
 export interface RestaurantErrorReport {
   restaurantId: string;
   restaurantName?: string;
-  reason: 'RESTAURANT_NOT_FOUND' | 'RESTAURANT_INACTIVE' | 'RESTAURANT_CLOSED' | 'MINIMUM_ORDER_NOT_MET' | 'INVALID_FULFILMENT';
+  reason: 'RESTAURANT_NOT_FOUND' | 'RESTAURANT_INACTIVE' | 'RESTAURANT_CLOSED' | 'MINIMUM_ORDER_NOT_MET' | 'INVALID_FULFILMENT' | 'DELIVERY_UNAVAILABLE';
   details?: any;
 }
 

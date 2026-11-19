@@ -191,6 +191,10 @@ export interface KitchenOrder {
     };
     contactPhone?: string;
     instructions?: string;
+    riderName?: string;
+    riderPhone?: string;
+    dispatchedAt?: string;
+    deliveredAt?: string;
   };
   statusEvents?: Array<{
     id: string;
@@ -263,12 +267,17 @@ export class OrderApiClient {
     restaurantId: string,
     orderId: string,
     status: OrderStatus,
+    riderDetails?: { riderName?: string; riderPhone?: string },
     token?: string,
   ): Promise<KitchenOrder> {
     const res = await fetch(`${API_BASE_URL}/restaurants/${restaurantId}/orders/${orderId}/status`, {
       method: 'PATCH',
       headers: this.getHeaders(token),
-      body: JSON.stringify({ status }),
+      body: JSON.stringify({
+        status,
+        ...(riderDetails?.riderName ? { riderName: riderDetails.riderName } : {}),
+        ...(riderDetails?.riderPhone ? { riderPhone: riderDetails.riderPhone } : {}),
+      }),
     });
     const json = await res.json();
     if (!res.ok) throw new Error(json.message || 'Failed to update order status');
@@ -293,6 +302,7 @@ export interface TableQrInfo {
   tableId: string;
   tableNumber: string;
   seatingCapacity: number;
+  sectionName?: string | null;
   isActive: boolean;
   hasActiveToken: boolean;
   activeTokenHash: string | null;
@@ -314,6 +324,63 @@ export class TableQrApiClient {
     const json = await res.json();
     if (!res.ok) throw new Error(json.message || 'Failed to fetch restaurant tables');
     return json.data || json || [];
+  }
+
+  static async createTable(
+    restaurantId: string,
+    data: { tableNumber: string; seatingCapacity?: number; sectionName?: string; isActive?: boolean },
+    token?: string,
+  ): Promise<any> {
+    const res = await fetch(`${API_BASE_URL}/restaurants/${restaurantId}/tables`, {
+      method: 'POST',
+      headers: this.getHeaders(token),
+      body: JSON.stringify(data),
+    });
+    const json = await res.json();
+    if (!res.ok) throw new Error(json.message || 'Failed to create table');
+    return json.data || json;
+  }
+
+  static async updateTable(
+    restaurantId: string,
+    tableId: string,
+    data: { tableNumber?: string; seatingCapacity?: number; sectionName?: string; isActive?: boolean },
+    token?: string,
+  ): Promise<any> {
+    const res = await fetch(`${API_BASE_URL}/restaurants/${restaurantId}/tables/${tableId}`, {
+      method: 'PATCH',
+      headers: this.getHeaders(token),
+      body: JSON.stringify(data),
+    });
+    const json = await res.json();
+    if (!res.ok) throw new Error(json.message || 'Failed to update table');
+    return json.data || json;
+  }
+
+  static async updateTableStatus(
+    restaurantId: string,
+    tableId: string,
+    isActive: boolean,
+    token?: string,
+  ): Promise<any> {
+    const res = await fetch(`${API_BASE_URL}/restaurants/${restaurantId}/tables/${tableId}/status`, {
+      method: 'PATCH',
+      headers: this.getHeaders(token),
+      body: JSON.stringify({ isActive }),
+    });
+    const json = await res.json();
+    if (!res.ok) throw new Error(json.message || 'Failed to update table status');
+    return json.data || json;
+  }
+
+  static async deleteTable(restaurantId: string, tableId: string, token?: string): Promise<any> {
+    const res = await fetch(`${API_BASE_URL}/restaurants/${restaurantId}/tables/${tableId}`, {
+      method: 'DELETE',
+      headers: this.getHeaders(token),
+    });
+    const json = await res.json();
+    if (!res.ok) throw new Error(json.message || 'Failed to delete table');
+    return json.data || json;
   }
 
   static async fetchTableQrStatus(restaurantId: string, tableId: string, token?: string) {

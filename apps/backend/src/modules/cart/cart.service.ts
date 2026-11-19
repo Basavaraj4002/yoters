@@ -213,6 +213,20 @@ export class CartService {
 
       // 4. Fulfilment Eligibility & Geofencing
       if (childDto.fulfilmentType === FulfilmentType.DELIVERY) {
+        if (restaurant.isDeliveryEnabled === false) {
+          isValid = false;
+          isChildValid = false;
+          const msg = `Delivery is currently not offered by "${restaurant.name}"`;
+          errors.push(msg);
+          childErrors.push(msg);
+          restaurantErrors.push({
+            restaurantId: restaurant.id,
+            restaurantName: restaurant.name,
+            reason: 'DELIVERY_UNAVAILABLE',
+            details: { message: msg },
+          });
+        }
+
         if (!childDto.addressId) {
           isValid = false;
           isChildValid = false;
@@ -266,19 +280,21 @@ export class CartService {
                 addrLat,
                 addrLon,
               );
-              const maxRadiusKm = Number(restaurant.maxDeliveryRadiusKm ?? 8.0);
+              const platformMaxRadiusKm = this.configService.get<number>('delivery.platformMaxRadiusKm', 15.0);
+              const restRadiusKm = Number(restaurant.maxDeliveryRadiusKm ?? 8.0);
+              const effectiveMaxRadiusKm = Math.min(restRadiusKm, platformMaxRadiusKm);
 
-              if (distanceKm > maxRadiusKm) {
+              if (distanceKm > effectiveMaxRadiusKm) {
                 isValid = false;
                 isChildValid = false;
-                const msg = `Delivery address is ${distanceKm.toFixed(1)} km from "${restaurant.name}", exceeding maximum delivery radius of ${maxRadiusKm.toFixed(1)} km`;
+                const msg = `Delivery address is ${distanceKm.toFixed(1)} km from "${restaurant.name}", exceeding maximum delivery radius of ${effectiveMaxRadiusKm.toFixed(1)} km`;
                 errors.push(msg);
                 childErrors.push(msg);
                 restaurantErrors.push({
                   restaurantId: restaurant.id,
                   restaurantName: restaurant.name,
                   reason: 'INVALID_FULFILMENT',
-                  details: { distanceKm, maxRadiusKm },
+                  details: { distanceKm, maxRadiusKm: effectiveMaxRadiusKm },
                 });
               }
             }
@@ -501,9 +517,14 @@ export class CartService {
         configuredTaxRateBps > 0
           ? Math.round((childSubtotalPaise * configuredTaxRateBps) / 10000)
           : 0;
+      const maxAllowedFeePaise = this.configService.get<number>('delivery.maxAllowedFeePaise', 25000);
+      const resolvedDeliveryFee =
+        restaurant.deliveryFeePaise && restaurant.deliveryFeePaise > 0
+          ? Math.min(restaurant.deliveryFeePaise, maxAllowedFeePaise)
+          : configuredDeliveryFeePaise;
       const childDeliveryFeePaise =
         childDto.fulfilmentType === FulfilmentType.DELIVERY
-          ? configuredDeliveryFeePaise
+          ? resolvedDeliveryFee
           : 0;
       const childTotalAmountPaise =
         childSubtotalPaise + childTaxPaise + childDeliveryFeePaise;

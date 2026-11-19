@@ -110,5 +110,61 @@ export class QrApiClient {
     if (!res.ok) throw new Error(json.message || 'Failed to place dine-in order');
     return json.data || json;
   }
+
+  static async validateCart(
+    restaurantId: string,
+    tableId: string | undefined,
+    items: Array<{ menuItemId: string; quantity: number }>,
+    token?: string,
+  ): Promise<any> {
+    const res = await fetch(`${API_BASE_URL}/cart/validate`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      },
+      body: JSON.stringify({
+        childOrders: [
+          {
+            restaurantId,
+            fulfilmentType: 'DINE_IN',
+            tableId,
+            items,
+          },
+        ],
+      }),
+    });
+    const json = await res.json();
+    return json.data || json;
+  }
+
+  static async sendPhoneOtp(phone: string): Promise<{ message: string }> {
+    const res = await fetch(`${API_BASE_URL}/auth/phone/send-otp`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ phone }),
+    });
+    const json = await res.json();
+    if (!res.ok) throw new Error(json.message || 'Failed to send OTP');
+    return json.data || json;
+  }
+
+  static async verifyPhoneOtp(phone: string, otp: string): Promise<{ accessToken: string; user: any }> {
+    const res = await fetch(`${API_BASE_URL}/auth/phone/verify-otp`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ phone, otp }),
+    });
+    const json = await res.json();
+    if (!res.ok) throw new Error(json.message || 'Invalid verification code');
+    return json.data || json;
+  }
+
+  static async trackOrderPublic(orderNumber: string): Promise<any> {
+    const res = await fetch(`${API_BASE_URL}/orders/public/track/${encodeURIComponent(orderNumber)}`);
+    const json = await res.json();
+    if (!res.ok) throw new Error(json.message || 'Failed to track order');
+    return json.data || json;
+  }
 }
 

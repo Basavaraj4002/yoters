@@ -116,9 +116,10 @@ class CartProvider extends ChangeNotifier {
     }
   }
 
-  void setTableId(String restaurantId, String? tableId) {
+  void setTableId(String restaurantId, String? tableId, [String? tableNumber]) {
     if (_restaurantGroups.containsKey(restaurantId)) {
       _restaurantGroups[restaurantId]!.tableId = tableId;
+      _restaurantGroups[restaurantId]!.tableNumber = tableNumber;
       notifyListeners();
     }
   }

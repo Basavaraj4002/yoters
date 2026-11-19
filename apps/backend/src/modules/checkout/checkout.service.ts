@@ -179,9 +179,11 @@ export class CheckoutService {
     let grandDeliveryFeePaise = 0;
     let grandTotalAmountPaise = 0;
 
-    // Financial configuration via ConfigService (defaulting to 0 if not approved/configured)
+    // Financial & delivery configuration via ConfigService
     const configuredTaxRateBps = this.configService.get<number>('FINANCIAL_TAX_RATE_BPS', 0);
     const configuredDeliveryFeePaise = this.configService.get<number>('FINANCIAL_DELIVERY_FEE_PAISE', 0);
+    const platformMaxRadiusKm = this.configService.get<number>('delivery.platformMaxRadiusKm', 15.0);
+    const maxAllowedFeePaise = this.configService.get<number>('delivery.maxAllowedFeePaise', 25000);
 
     for (const childDto of childOrders) {
       const restaurant = await this.prisma.restaurant.findUnique({
@@ -197,6 +199,10 @@ export class CheckoutService {
       }
 
       if (childDto.fulfilmentType === FulfilmentType.DELIVERY) {
+        if (restaurant.isDeliveryEnabled === false) {
+          throw new ConflictException(`Restaurant "${restaurant.name}" does not offer delivery service`);
+        }
+
         if (!childDto.addressId) {
           throw new BadRequestException(`Delivery address is mandatory for delivery orders at ${restaurant.name}`);
         }
@@ -223,11 +229,12 @@ export class CheckoutService {
         }
 
         const distanceKm = this.calculateHaversineDistanceKm(restLat, restLon, addrLat, addrLon);
-        const maxRadiusKm = Number(restaurant.maxDeliveryRadiusKm ?? 8.0);
+        const restRadiusKm = Number(restaurant.maxDeliveryRadiusKm ?? 8.0);
+        const effectiveMaxRadiusKm = Math.min(restRadiusKm, platformMaxRadiusKm);
 
-        if (distanceKm > maxRadiusKm) {
+        if (distanceKm > effectiveMaxRadiusKm) {
           throw new UnprocessableEntityException(
-            `Delivery address is ${distanceKm.toFixed(1)} km away from "${restaurant.name}", exceeding maximum delivery radius of ${maxRadiusKm.toFixed(1)} km`,
+            `Delivery address is ${distanceKm.toFixed(1)} km away from "${restaurant.name}", exceeding maximum delivery radius of ${effectiveMaxRadiusKm.toFixed(1)} km`,
           );
         }
       }
@@ -289,7 +296,11 @@ export class CheckoutService {
 
       // Financial policy: Item subtotal + approved taxes + approved delivery charges - approved discounts = child payable total
       const taxPaise = configuredTaxRateBps > 0 ? Math.round((orderSubtotalPaise * configuredTaxRateBps) / 10000) : 0;
-      const deliveryFeePaise = childDto.fulfilmentType === FulfilmentType.DELIVERY ? configuredDeliveryFeePaise : 0;
+      const resolvedDeliveryFee =
+        restaurant.deliveryFeePaise && restaurant.deliveryFeePaise > 0
+          ? Math.min(restaurant.deliveryFeePaise, maxAllowedFeePaise)
+          : configuredDeliveryFeePaise;
+      const deliveryFeePaise = childDto.fulfilmentType === FulfilmentType.DELIVERY ? resolvedDeliveryFee : 0;
       const childTotalAmountPaise = orderSubtotalPaise + taxPaise + deliveryFeePaise;
 
       grandSubtotalPaise += orderSubtotalPaise;

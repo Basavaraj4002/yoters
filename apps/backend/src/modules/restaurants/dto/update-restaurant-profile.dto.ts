@@ -28,5 +28,15 @@ export class UpdateRestaurantProfileDto {
   @Min(0.5)
   @Max(25)
   maxDeliveryRadiusKm?: number;
+
+  @ApiPropertyOptional({ example: true, description: 'Whether delivery orders are accepted' })
+  @IsOptional()
+  isDeliveryEnabled?: boolean;
+
+  @ApiPropertyOptional({ example: 4000, description: 'Delivery fee in integer paise' })
+  @IsOptional()
+  @IsNumber()
+  @Min(0)
+  deliveryFeePaise?: number;
 }
 

@@ -79,13 +79,27 @@ export class RestaurantOrdersController {
     @Body() dto: UpdateOrderStatusDto,
     @Req() req: Request,
   ) {
-    return this.ordersService.updateRestaurantOrderStatus(
-      restaurantId,
-      orderId,
-      actorId,
-      dto.status,
-      req.ip,
-    );
+    const riderDetails =
+      dto.riderName || dto.riderPhone
+        ? { riderName: dto.riderName, riderPhone: dto.riderPhone }
+        : undefined;
+
+    return riderDetails
+      ? this.ordersService.updateRestaurantOrderStatus(
+          restaurantId,
+          orderId,
+          actorId,
+          dto.status,
+          req.ip,
+          riderDetails,
+        )
+      : this.ordersService.updateRestaurantOrderStatus(
+          restaurantId,
+          orderId,
+          actorId,
+          dto.status,
+          req.ip,
+        );
   }
 
   @Post(':orderId/cash-collection')

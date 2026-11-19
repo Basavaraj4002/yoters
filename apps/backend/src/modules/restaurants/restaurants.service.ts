@@ -5,7 +5,9 @@ import {
   ForbiddenException,
   BadRequestException,
   Logger,
+  Optional,
 } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { PrismaService } from '../database/prisma.service';
 import { AuditService } from '../audit/audit.service';
 import { OnboardRestaurantDto } from './dto/onboard-restaurant.dto';
@@ -13,6 +15,7 @@ import { UpdateRestaurantProfileDto } from './dto/update-restaurant-profile.dto'
 import { SetOperatingHoursDto } from './dto/set-operating-hours.dto';
 import { UploadDocumentDto } from './dto/upload-document.dto';
 import { AddStaffDto, UpdateStaffRoleDto } from './dto/staff-management.dto';
+import { CreateTableDto, UpdateTableDto } from './dto/table-management.dto';
 import {
   RestaurantStatus,
   RestaurantUserRole,
@@ -26,6 +29,8 @@ export class RestaurantsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly auditService: AuditService,
+    @Optional()
+    private readonly configService?: ConfigService,
   ) {}
 
   private slugify(text: string): string {
@@ -204,6 +209,189 @@ export class RestaurantsService {
     });
   }
 
+  async getAllRestaurantTables(restaurantId: string, userId: string) {
+    await this.assertStaffRole(restaurantId, userId, [
+      RestaurantUserRole.OWNER,
+      RestaurantUserRole.MANAGER,
+      RestaurantUserRole.KITCHEN_STAFF,
+    ]);
+
+    return this.prisma.restaurantTable.findMany({
+      where: { restaurantId },
+      include: {
+        qrTokens: {
+          orderBy: { createdAt: 'desc' },
+          take: 1,
+        },
+      },
+      orderBy: { tableNumber: 'asc' },
+    });
+  }
+
+  async createTable(restaurantId: string, userId: string, dto: CreateTableDto, ipAddress?: string) {
+    await this.assertStaffRole(restaurantId, userId, [RestaurantUserRole.OWNER, RestaurantUserRole.MANAGER]);
+
+    const tableNumber = dto.tableNumber.trim();
+    const existing = await this.prisma.restaurantTable.findUnique({
+      where: {
+        restaurantId_tableNumber: {
+          restaurantId,
+          tableNumber,
+        },
+      },
+    });
+
+    if (existing) {
+      throw new ConflictException(`Table with number "${tableNumber}" already exists for this restaurant`);
+    }
+
+    const table = await this.prisma.restaurantTable.create({
+      data: {
+        restaurantId,
+        tableNumber,
+        seatingCapacity: dto.seatingCapacity ?? 4,
+        sectionName: dto.sectionName?.trim() || null,
+        isActive: dto.isActive !== undefined ? dto.isActive : true,
+      },
+    });
+
+    await this.auditService.logAction({
+      actorId: userId,
+      action: 'TABLE_CREATED',
+      resourceType: 'restaurant_table',
+      resourceId: table.id,
+      payload: {
+        restaurantId,
+        tableNumber,
+        seatingCapacity: table.seatingCapacity,
+        sectionName: table.sectionName,
+      },
+      ipAddress,
+    });
+
+    return table;
+  }
+
+  async updateTable(
+    restaurantId: string,
+    tableId: string,
+    userId: string,
+    dto: UpdateTableDto,
+    ipAddress?: string,
+  ) {
+    await this.assertStaffRole(restaurantId, userId, [RestaurantUserRole.OWNER, RestaurantUserRole.MANAGER]);
+
+    const table = await this.prisma.restaurantTable.findUnique({
+      where: { id: tableId },
+    });
+
+    if (!table || table.restaurantId !== restaurantId) {
+      throw new NotFoundException('Table not found for this restaurant');
+    }
+
+    if (dto.tableNumber && dto.tableNumber.trim() !== table.tableNumber) {
+      const newTableNumber = dto.tableNumber.trim();
+      const duplicate = await this.prisma.restaurantTable.findUnique({
+        where: {
+          restaurantId_tableNumber: {
+            restaurantId,
+            tableNumber: newTableNumber,
+          },
+        },
+      });
+      if (duplicate) {
+        throw new ConflictException(`Table with number "${newTableNumber}" already exists for this restaurant`);
+      }
+    }
+
+    const updated = await this.prisma.restaurantTable.update({
+      where: { id: tableId },
+      data: {
+        tableNumber: dto.tableNumber?.trim() ?? undefined,
+        seatingCapacity: dto.seatingCapacity ?? undefined,
+        sectionName: dto.sectionName !== undefined ? (dto.sectionName ? dto.sectionName.trim() : null) : undefined,
+        isActive: dto.isActive !== undefined ? dto.isActive : undefined,
+      },
+    });
+
+    await this.auditService.logAction({
+      actorId: userId,
+      action: 'TABLE_UPDATED',
+      resourceType: 'restaurant_table',
+      resourceId: tableId,
+      payload: { restaurantId, changes: dto },
+      ipAddress,
+    });
+
+    return updated;
+  }
+
+  async updateTableStatus(
+    restaurantId: string,
+    tableId: string,
+    userId: string,
+    isActive: boolean,
+    ipAddress?: string,
+  ) {
+    await this.assertStaffRole(restaurantId, userId, [RestaurantUserRole.OWNER, RestaurantUserRole.MANAGER]);
+
+    const table = await this.prisma.restaurantTable.findUnique({
+      where: { id: tableId },
+    });
+
+    if (!table || table.restaurantId !== restaurantId) {
+      throw new NotFoundException('Table not found for this restaurant');
+    }
+
+    const updated = await this.prisma.restaurantTable.update({
+      where: { id: tableId },
+      data: { isActive },
+    });
+
+    await this.auditService.logAction({
+      actorId: userId,
+      action: 'TABLE_STATUS_UPDATED',
+      resourceType: 'restaurant_table',
+      resourceId: tableId,
+      payload: { restaurantId, tableNumber: table.tableNumber, isActive },
+      ipAddress,
+    });
+
+    return updated;
+  }
+
+  async deleteTable(
+    restaurantId: string,
+    tableId: string,
+    userId: string,
+    ipAddress?: string,
+  ) {
+    await this.assertStaffRole(restaurantId, userId, [RestaurantUserRole.OWNER, RestaurantUserRole.MANAGER]);
+
+    const table = await this.prisma.restaurantTable.findUnique({
+      where: { id: tableId },
+    });
+
+    if (!table || table.restaurantId !== restaurantId) {
+      throw new NotFoundException('Table not found for this restaurant');
+    }
+
+    await this.prisma.restaurantTable.delete({
+      where: { id: tableId },
+    });
+
+    await this.auditService.logAction({
+      actorId: userId,
+      action: 'TABLE_DELETED',
+      resourceType: 'restaurant_table',
+      resourceId: tableId,
+      payload: { restaurantId, tableNumber: table.tableNumber },
+      ipAddress,
+    });
+
+    return { message: `Table ${table.tableNumber} deleted successfully` };
+  }
+
   private async assertStaffRole(restaurantId: string, userId: string, allowedRoles: RestaurantUserRole[]) {
     const membership = await this.prisma.restaurantUser.findUnique({
       where: {
@@ -224,6 +412,21 @@ export class RestaurantsService {
   async updateProfile(restaurantId: string, userId: string, dto: UpdateRestaurantProfileDto, ipAddress?: string) {
     await this.assertStaffRole(restaurantId, userId, [RestaurantUserRole.OWNER, RestaurantUserRole.MANAGER]);
 
+    const platformMaxRadiusKm = this.configService?.get<number>('delivery.platformMaxRadiusKm') ?? 15.0;
+    const maxAllowedFeePaise = this.configService?.get<number>('delivery.maxAllowedFeePaise') ?? 25000;
+
+    if (dto.maxDeliveryRadiusKm !== undefined && dto.maxDeliveryRadiusKm > platformMaxRadiusKm) {
+      throw new BadRequestException(
+        `Configured delivery radius (${dto.maxDeliveryRadiusKm} km) exceeds the platform maximum allowed radius of ${platformMaxRadiusKm} km`,
+      );
+    }
+
+    if (dto.deliveryFeePaise !== undefined && dto.deliveryFeePaise > maxAllowedFeePaise) {
+      throw new BadRequestException(
+        `Configured delivery fee (₹${(dto.deliveryFeePaise / 100).toFixed(2)}) exceeds the platform maximum allowed fee of ₹${(maxAllowedFeePaise / 100).toFixed(2)}`,
+      );
+    }
+
     const updated = await this.prisma.restaurant.update({
       where: { id: restaurantId },
       data: {
@@ -232,6 +435,8 @@ export class RestaurantsService {
         email: dto.email ?? undefined,
         addressLine1: dto.addressLine1 ?? undefined,
         maxDeliveryRadiusKm: dto.maxDeliveryRadiusKm ?? undefined,
+        isDeliveryEnabled: dto.isDeliveryEnabled !== undefined ? dto.isDeliveryEnabled : undefined,
+        deliveryFeePaise: dto.deliveryFeePaise !== undefined ? dto.deliveryFeePaise : undefined,
       },
     });
 
@@ -240,6 +445,7 @@ export class RestaurantsService {
       action: 'RESTAURANT_PROFILE_UPDATED',
       resourceType: 'restaurant',
       resourceId: restaurantId,
+      payload: { changes: dto },
       ipAddress,
     });
 

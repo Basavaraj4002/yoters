@@ -14,6 +14,7 @@ import { Request } from 'express';
 import { OrdersService } from './orders.service';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
+import { Public } from '../auth/decorators/public.decorator';
 import { RecordCashCollectionDto } from './dto/restaurant-order.dto';
 
 @ApiTags('Customer Orders')
@@ -22,6 +23,14 @@ import { RecordCashCollectionDto } from './dto/restaurant-order.dto';
 @Controller('orders')
 export class OrdersController {
   constructor(private readonly ordersService: OrdersService) {}
+
+  @Public()
+  @Get('public/track/:orderNumber')
+  @ApiOperation({ summary: 'Public order tracking by order reference number' })
+  @ApiResponse({ status: 200, description: 'Order tracking details' })
+  async trackOrderPublic(@Param('orderNumber') orderNumber: string) {
+    return this.ordersService.getPublicOrderTracking(orderNumber);
+  }
 
   @Get('my-orders')
   @ApiOperation({ summary: 'Get current customer child orders with restaurant details' })

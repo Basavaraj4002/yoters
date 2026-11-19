@@ -87,4 +87,12 @@ export default () => ({
     taxPolicyApproved: process.env.FINANCE_TAX_POLICY_APPROVED === 'true',
     defaultCommissionRateBps: parseInt(process.env.FINANCE_DEFAULT_COMMISSION_RATE_BPS || '1000', 10),
   },
+
+  delivery: {
+    platformMaxRadiusKm: parseFloat(process.env.DELIVERY_PLATFORM_MAX_RADIUS_KM || '15.0'),
+    defaultRestaurantRadiusKm: parseFloat(process.env.DELIVERY_DEFAULT_RADIUS_KM || '8.0'),
+    defaultDeliveryFeePaise: parseInt(process.env.DELIVERY_DEFAULT_FEE_PAISE || '4000', 10),
+    maxAllowedFeePaise: parseInt(process.env.DELIVERY_MAX_ALLOWED_FEE_PAISE || '25000', 10),
+    policyApproved: process.env.DELIVERY_POLICY_APPROVED !== 'false',
+  },
 });

@@ -3,20 +3,26 @@ class DiningTable {
   final String tableNumber;
   final int capacity;
   final String status;
+  final String? sectionName;
 
   DiningTable({
     required this.id,
     required this.tableNumber,
     required this.capacity,
     required this.status,
+    this.sectionName,
   });
 
   factory DiningTable.fromJson(Map<String, dynamic> json) {
     return DiningTable(
-      id: json['id'] as String? ?? '',
+      id: json['id'] as String? ?? json['tableId'] as String? ?? '',
       tableNumber: json['tableNumber'] as String? ?? '',
-      capacity: (json['capacity'] as num?)?.toInt() ?? 2,
-      status: json['status'] as String? ?? 'AVAILABLE',
+      capacity: (json['seatingCapacity'] as num?)?.toInt() ??
+          (json['capacity'] as num?)?.toInt() ??
+          4,
+      status: json['status'] as String? ??
+          (json['isActive'] == false ? 'INACTIVE' : 'AVAILABLE'),
+      sectionName: json['sectionName'] as String?,
     );
   }
 }

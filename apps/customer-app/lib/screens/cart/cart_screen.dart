@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../../core/theme/app_theme.dart';
 import '../../models/cart_model.dart';
+import '../../models/restaurant_model.dart';
 import '../../state/app_state_scope.dart';
 import '../../widgets/dietary_badge.dart';
 import '../../widgets/quantity_selector.dart';
@@ -424,7 +425,7 @@ class CartScreen extends StatelessWidget {
                     Expanded(
                       child: Text(
                         group.tableId != null
-                            ? 'Table Selected (${group.tableId})'
+                            ? 'Table ${group.tableNumber ?? group.tableId}'
                             : 'Select Dining Table Number',
                         style: TextStyle(
                           fontSize: 13,
@@ -553,46 +554,61 @@ class CartScreen extends StatelessWidget {
         return SafeArea(
           child: Padding(
             padding: const EdgeInsets.all(16),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'Select Table at ${group.restaurantName}',
-                  style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
-                ),
-                const SizedBox(height: 12),
-                ListTile(
-                  leading: const Icon(Icons.table_restaurant),
-                  title: const Text('Table T1 (Indoor - 4 Seats)'),
-                  subtitle: const Text('Available'),
-                  onTap: () {
-                    group.tableId = 'T1';
-                    AppStateScope.of(context).cart.setTableId(group.restaurantId, 'T1');
-                    Navigator.pop(ctx);
-                  },
-                ),
-                ListTile(
-                  leading: const Icon(Icons.table_restaurant),
-                  title: const Text('Table T2 (Balcony - 2 Seats)'),
-                  subtitle: const Text('Available'),
-                  onTap: () {
-                    group.tableId = 'T2';
-                    AppStateScope.of(context).cart.setTableId(group.restaurantId, 'T2');
-                    Navigator.pop(ctx);
-                  },
-                ),
-                ListTile(
-                  leading: const Icon(Icons.table_restaurant),
-                  title: const Text('Table T3 (Outdoor - 6 Seats)'),
-                  subtitle: const Text('Available'),
-                  onTap: () {
-                    group.tableId = 'T3';
-                    AppStateScope.of(context).cart.setTableId(group.restaurantId, 'T3');
-                    Navigator.pop(ctx);
-                  },
-                ),
-              ],
+            child: FutureBuilder<List<DiningTable>>(
+              future: discovery.fetchTablesForRestaurant(group.restaurantId),
+              builder: (context, snapshot) {
+                if (snapshot.connectionState == ConnectionState.waiting) {
+                  return const SizedBox(
+                    height: 150,
+                    child: Center(child: CircularProgressIndicator()),
+                  );
+                }
+
+                final tables = snapshot.data ?? [];
+                return Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Select Table at ${group.restaurantName}',
+                      style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+                    ),
+                    const SizedBox(height: 12),
+                    if (tables.isEmpty)
+                      const Padding(
+                        padding: EdgeInsets.symmetric(vertical: 20),
+                        child: Text(
+                          'No available dining tables found for this restaurant.',
+                          style: TextStyle(color: AppColors.textMuted),
+                        ),
+                      )
+                    else
+                      ...tables.map((tbl) {
+                        final section = tbl.sectionName != null && tbl.sectionName!.isNotEmpty
+                            ? ' (${tbl.sectionName} - ${tbl.capacity} Seats)'
+                            : ' (${tbl.capacity} Seats)';
+                        return ListTile(
+                          leading: const Icon(Icons.table_restaurant, color: AppColors.primary),
+                          title: Text('Table ${tbl.tableNumber}$section'),
+                          subtitle: Text(
+                            tbl.status == 'AVAILABLE' ? 'Available' : tbl.status,
+                            style: TextStyle(
+                              color: tbl.status == 'AVAILABLE' ? Colors.green : Colors.grey,
+                            ),
+                          ),
+                          onTap: () {
+                            AppStateScope.of(context).cart.setTableId(
+                              group.restaurantId,
+                              tbl.id,
+                              tbl.tableNumber,
+                            );
+                            Navigator.pop(ctx);
+                          },
+                        );
+                      }),
+                  ],
+                );
+              },
             ),
           ),
         );

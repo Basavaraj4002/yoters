@@ -2,8 +2,8 @@
 
 **Product:** YOTERS — Multi-Channel Restaurant Ordering Platform  
 **Target Launch Location:** Bengaluru, Karnataka, India  
-**Last Updated:** November 18, 2026  
-**Current Phase:** Phase 6 (Payment Systems, Razorpay Gateway, Cash Collection, Refunds & Settlements) — **AUDITED, REMEDIATED & ACCEPTED**  
+**Last Updated:** November 19, 2026  
+**Current Phase:** Phase 7 (Dine-In, Table Management, QR Ordering, Takeaway & Restaurant-Managed Delivery) — **COMPLETED & VERIFIED**  
 
 ---
 
@@ -16,11 +16,11 @@
 | **Phase 2** | **Authentication, Users & Restaurant Management** | **COMPLETED** | 100% |
 | **Phase 3** | **Restaurant Menu Management & Price Integrity** | **COMPLETED** | 100% |
 | **Phase 4** | **Customer Flutter Application** | **COMPLETED** | 100% |
-| **Phase 5** | **Multi-Restaurant Checkout & Order Engine** | **COMPLETED (Phases 5.1, 5.2, 5.3, 5.4, 5.5 Complete)** | 100% |
-| **Phase 6** | **Payments, Razorpay, Refunds, Ledger & Settlements** | **AUDITED, REMEDIATED & ACCEPTED** | 100% |
-| **Phase 7** | **Restaurant Dashboard & Admin Portal (Next.js)** | Verified / Built | Completed |
-| **Phase 8** | **Customer Mobile Application (Flutter)** | Merged into Phase 4 | Completed |
-| **Phase 9** | **E2E Testing, Security Audits & Production Hardening**| Staging Ready | In Progress |
+| **Phase 5** | **Multi-Restaurant Checkout & Order Engine** | **COMPLETED (Phases 5.1-5.5 Complete)** | 100% |
+| **Phase 6** | **Payments, Razorpay, Refunds, Ledger & Settlements** | **COMPLETED & ACCEPTED** | 100% |
+| **Phase 7** | **Dine-In, Table Management, QR Ordering, Takeaway & Delivery** | **COMPLETED & VERIFIED** | 100% |
+| **Phase 8** | **External Delivery Partner Fleet & Advanced Logistics** | **Planned (Boundary Respected)** | 0% |
+| **Phase 9** | **E2E Testing, Security Audits & Production Hardening** | Staging Ready | In Progress |
 
 ---
 
@@ -329,3 +329,56 @@ Pre-implementation audit has been completed and documented in `docs/PHASE_6_GAP_
    - All 4 monorepo packages compiled cleanly with Exit Code 0 (`@yoters/backend`, `@yoters/admin-dashboard`, `@yoters/restaurant-dashboard`, `@yoters/qr-ordering-web`).
 5. **Boundary Compliance:**
    - Stopped at the Phase 6 boundary. Zero Phase 7 work initiated.
+
+---
+
+## 12. Phase 7 Completion (Dine-In, Table Management, QR Ordering, Takeaway & Restaurant-Managed Delivery)
+
+**Date:** November 19, 2026  
+**Status:** COMPLETED, AUDITED & VERIFIED  
+
+### Implemented Deliverables:
+1. **Restaurant Dining Table Management Domain:**
+   - Added `isDeliveryEnabled` and `deliveryFeePaise` to `Restaurant`. Added `createdAt` and `updatedAt` to `RestaurantTable`.
+   - Applied PostgreSQL migration `20261119080000_phase7_restaurant_table_crud_and_delivery_config`.
+   - Composite unique index `@@unique([restaurantId, tableNumber])` prevents duplicate tables per restaurant while allowing identical table numbers across restaurants.
+   - Table CRUD endpoints: `GET /api/v1/restaurants/:id/tables/all`, `POST /api/v1/restaurants/:id/tables`, `PATCH /api/v1/restaurants/:id/tables/:tableId`, `PATCH /api/v1/restaurants/:id/tables/:tableId/status`, `DELETE /api/v1/restaurants/:id/tables/:tableId`.
+   - Role-based authorization (`OWNER`, `MANAGER`, `KITCHEN_STAFF`).
+2. **Cryptographic HMAC-SHA256 Table QR Code Security & Lifecycle:**
+   - Generated as `<payloadB64>.<signature>` with constant-time verification (`crypto.timingSafeEqual`).
+   - Single-active-token invalidation: generating a replacement QR code automatically revokes all previous tokens for that table in PostgreSQL.
+   - On-demand staff revocation endpoint: `POST /api/v1/qr/restaurants/:restaurantId/tables/:tableId/qr/revoke`.
+   - Strict 5-stage verification rejecting malformed tokens, forged signatures, expired tokens, revoked tokens, inactive tables, and closed restaurants.
+3. **Omnichannel Fulfilment State Machine:**
+   - Authoritative backend state machines for `DINE_IN`, `TAKEAWAY`, and `DELIVERY`.
+   - Customer cancellation strictly restricted to `PLACED` status; rejected with HTTP 400 once accepted by kitchen.
+   - Sibling order fault isolation across multi-restaurant checkouts.
+4. **Delivery Geofencing & Radius Caps:**
+   - Haversine great-circle distance calculation validated against $\min(\text{restaurant.maxDeliveryRadiusKm}, \text{DELIVERY\_PLATFORM\_MAX\_RADIUS\_KM})$.
+   - Delivery disabled checks (`isDeliveryEnabled === false`) returning HTTP 409.
+   - Out-of-radius addresses rejected with HTTP 422.
+5. **Rider Dispatch Metadata & Traceability:**
+   - Stamping `riderName`, `riderPhone`, and `dispatchedAt` on `DeliveryDetail` during `OUT_FOR_DELIVERY`.
+   - Stamping `deliveredAt` during `FULFILLED`.
+6. **Privacy-Preserving Public Order Tracking:**
+   - `GET /api/v1/orders/public/track/:orderNumber` provides real-time stepper status without requiring customer authentication.
+   - Zero customer PII exposed (name, email, phone, street address strictly redacted).
+7. **Mobile QR Ordering Web Application (`apps/qr-ordering-web`):**
+   - Built mobile-optimized Next.js app with security banners for `INVALID`, `REVOKED`, `TABLE_INACTIVE`, and `CLOSED`.
+   - Context-preserving Phone OTP modal enabling seamless guest-to-authenticated checkout.
+   - Real-time 5-second public order tracking stepper.
+8. **Restaurant Dashboard & KDS (`apps/restaurant-dashboard`):**
+   - Table Management UI (Add/Edit table modals, toggle status, delete table).
+   - KDS Fulfilment Filter chips (`ALL`, `DINE_IN`, `TAKEAWAY`, `DELIVERY`).
+   - Rider assignment dispatch modal for delivery orders.
+9. **Customer Flutter App Integration (`apps/customer-app`):**
+   - Dynamic dining table picker connected to live backend `GET /api/v1/restaurants/:id/tables`.
+   - Table ID and table number persistence in cart state.
+10. **Test Verification & Monorepo Build:**
+    - 32 / 32 Real PostgreSQL 17 integration tests passing (`phase7-real-postgres.integration-spec.ts`).
+    - 235 / 235 Backend unit tests passing.
+    - 29 / 29 Flutter tests passing.
+    - 5 / 5 Production builds clean (`@yoters/backend`, `@yoters/qr-ordering-web`, `@yoters/restaurant-dashboard`, `@yoters/admin-dashboard`, `@yoters/customer-app`).
+    - Comprehensive documentation suite produced: `docs/PHASE_7_INSPECTION_REPORT.md`, `docs/PHASE_7_IMPLEMENTATION_REPORT.md`, `docs/PHASE_7_API_DOCUMENTATION.md`, `docs/PHASE_7_QR_SECURITY_DESIGN.md`, `docs/PHASE_7_FULFILMENT_DESIGN.md`, `docs/PHASE_7_TEST_REPORT.md`.
+11. **Boundary Compliance:**
+    - Phase 7 boundary strictly respected. Zero Phase 8 work initiated (no external delivery partner fleet app, no fake GPS driver polling simulation).

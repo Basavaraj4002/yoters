@@ -3,6 +3,7 @@ import {
   Post,
   Get,
   Put,
+  Patch,
   Delete,
   Body,
   Param,
@@ -23,6 +24,7 @@ import { UpdateRestaurantProfileDto } from './dto/update-restaurant-profile.dto'
 import { SetOperatingHoursDto } from './dto/set-operating-hours.dto';
 import { UploadDocumentDto } from './dto/upload-document.dto';
 import { AddStaffDto } from './dto/staff-management.dto';
+import { CreateTableDto, UpdateTableDto, UpdateTableStatusDto } from './dto/table-management.dto';
 
 @ApiTags('Restaurant Onboarding & Management')
 @ApiBearerAuth('access-token')
@@ -61,6 +63,67 @@ export class RestaurantsController {
   @ApiOperation({ summary: 'Get active tables for dine-in selection' })
   async getRestaurantTables(@Param('id') restaurantId: string) {
     return this.restaurantsService.getRestaurantTables(restaurantId);
+  }
+
+  @UseGuards(TenantGuard)
+  @Get(':id/tables/all')
+  @ApiOperation({ summary: 'Get all dining tables for staff table management' })
+  async getAllRestaurantTables(
+    @Param('id') restaurantId: string,
+    @CurrentUser('id') userId: string,
+  ) {
+    return this.restaurantsService.getAllRestaurantTables(restaurantId, userId);
+  }
+
+  @UseGuards(TenantGuard)
+  @Post(':id/tables')
+  @HttpCode(HttpStatus.CREATED)
+  @ApiOperation({ summary: 'Create a new dining table for restaurant' })
+  async createTable(
+    @Param('id') restaurantId: string,
+    @CurrentUser('id') userId: string,
+    @Body() dto: CreateTableDto,
+    @Req() req: Request,
+  ) {
+    return this.restaurantsService.createTable(restaurantId, userId, dto, req.ip);
+  }
+
+  @UseGuards(TenantGuard)
+  @Patch(':id/tables/:tableId')
+  @ApiOperation({ summary: 'Update dining table details (table number, capacity, section)' })
+  async updateTable(
+    @Param('id') restaurantId: string,
+    @Param('tableId') tableId: string,
+    @CurrentUser('id') userId: string,
+    @Body() dto: UpdateTableDto,
+    @Req() req: Request,
+  ) {
+    return this.restaurantsService.updateTable(restaurantId, tableId, userId, dto, req.ip);
+  }
+
+  @UseGuards(TenantGuard)
+  @Patch(':id/tables/:tableId/status')
+  @ApiOperation({ summary: 'Activate or deactivate a dining table' })
+  async updateTableStatus(
+    @Param('id') restaurantId: string,
+    @Param('tableId') tableId: string,
+    @CurrentUser('id') userId: string,
+    @Body() dto: UpdateTableStatusDto,
+    @Req() req: Request,
+  ) {
+    return this.restaurantsService.updateTableStatus(restaurantId, tableId, userId, dto.isActive, req.ip);
+  }
+
+  @UseGuards(TenantGuard)
+  @Delete(':id/tables/:tableId')
+  @ApiOperation({ summary: 'Delete a dining table' })
+  async deleteTable(
+    @Param('id') restaurantId: string,
+    @Param('tableId') tableId: string,
+    @CurrentUser('id') userId: string,
+    @Req() req: Request,
+  ) {
+    return this.restaurantsService.deleteTable(restaurantId, tableId, userId, req.ip);
   }
 
   @Public()

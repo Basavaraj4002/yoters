@@ -277,6 +277,8 @@ model Restaurant {
   isAcceptingOrders        Boolean          @default(false) @map("is_accepting_orders")
   commissionRatePercentage Decimal          @default(10.00) @map("commission_rate_percentage") @db.Decimal(5, 2)
   maxDeliveryRadiusKm      Decimal          @default(8.00) @map("max_delivery_radius_km") @db.Decimal(4, 2)
+  isDeliveryEnabled        Boolean          @default(true) @map("is_delivery_enabled")
+  deliveryFeePaise         Int              @default(0) @map("delivery_fee_paise")
   createdAt                DateTime         @default(now()) @map("created_at") @db.Timestamptz
   updatedAt                DateTime         @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
 
@@ -809,6 +811,8 @@ model RestaurantTable {
   seatingCapacity Int        @default(4) @map("seating_capacity")
   sectionName     String?    @map("section_name") @db.VarChar(50)
   isActive        Boolean    @default(true) @map("is_active")
+  createdAt       DateTime   @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt       DateTime   @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
 
   restaurant      Restaurant @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
   qrTokens        QrToken[]

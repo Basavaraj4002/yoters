@@ -30,14 +30,28 @@ export default function RestaurantDashboard() {
   // KDS State
   const [orders, setOrders] = useState<KitchenOrder[]>([]);
   const [kdsStatusFilter, setKdsStatusFilter] = useState<'ALL' | OrderStatus>('ALL');
+  const [kdsFulfilmentFilter, setKdsFulfilmentFilter] = useState<'ALL' | FulfilmentType>('ALL');
   const [rejectionModalOrder, setRejectionModalOrder] = useState<KitchenOrder | null>(null);
   const [rejectionReason, setRejectionReason] = useState<string>('');
   const [actionLoadingId, setActionLoadingId] = useState<string | null>(null);
+
+  // Delivery Rider Assignment Modal
+  const [riderModalOrder, setRiderModalOrder] = useState<KitchenOrder | null>(null);
+  const [riderName, setRiderName] = useState<string>('');
+  const [riderPhone, setRiderPhone] = useState<string>('');
 
   // Tables & QR State
   const [tables, setTables] = useState<TableQrInfo[]>([]);
   const [selectedTableQrDetails, setSelectedTableQrDetails] = useState<any | null>(null);
   const [generatedQrDisplay, setGeneratedQrDisplay] = useState<{ tableNumber: string; token: string } | null>(null);
+  const [showAddTableModal, setShowAddTableModal] = useState<boolean>(false);
+  const [editingTable, setEditingTable] = useState<TableQrInfo | null>(null);
+  const [tableForm, setTableForm] = useState({
+    tableNumber: '',
+    seatingCapacity: 4,
+    sectionName: '',
+    isActive: true,
+  });
 
   // Menu Management State
   const [categories, setCategories] = useState<Category[]>([]);
@@ -92,7 +106,7 @@ export default function RestaurantDashboard() {
     } else {
       loadMenuData();
     }
-  }, [restaurantId, token, activeTab, kdsStatusFilter]);
+  }, [restaurantId, token, activeTab, kdsStatusFilter, kdsFulfilmentFilter]);
 
   const loadSettlements = async () => {
     setLoading(true);
@@ -169,13 +183,111 @@ export default function RestaurantDashboard() {
     setErrorMsg(null);
     try {
       const filter = kdsStatusFilter === 'ALL' ? undefined : kdsStatusFilter;
-      const orderList = await OrderApiClient.fetchOrders(restaurantId, filter, undefined, token || undefined);
+      const fulfilment = kdsFulfilmentFilter === 'ALL' ? undefined : kdsFulfilmentFilter;
+      const orderList = await OrderApiClient.fetchOrders(restaurantId, filter, fulfilment, token || undefined);
       setOrders(orderList);
     } catch (err: any) {
       setErrorMsg(`Failed to load kitchen orders: ${err.message}`);
     } finally {
       setLoading(false);
     }
+  };
+
+  // Table Management Actions (Phase 7)
+  const handleCreateTable = async () => {
+    if (!tableForm.tableNumber.trim()) {
+      setErrorMsg('Table number is required');
+      return;
+    }
+    setErrorMsg(null);
+    try {
+      await TableQrApiClient.createTable(
+        restaurantId,
+        {
+          tableNumber: tableForm.tableNumber.trim(),
+          seatingCapacity: Number(tableForm.seatingCapacity) || 4,
+          sectionName: tableForm.sectionName.trim() || undefined,
+          isActive: tableForm.isActive,
+        },
+        token || undefined,
+      );
+      setShowAddTableModal(false);
+      setTableForm({ tableNumber: '', seatingCapacity: 4, sectionName: '', isActive: true });
+      setSuccessMsg('Table created successfully');
+      loadTables();
+      setTimeout(() => setSuccessMsg(null), 3000);
+    } catch (err: any) {
+      setErrorMsg(`Failed to create table: ${err.message}`);
+    }
+  };
+
+  const handleUpdateTable = async () => {
+    if (!editingTable) return;
+    setErrorMsg(null);
+    try {
+      await TableQrApiClient.updateTable(
+        restaurantId,
+        editingTable.tableId,
+        {
+          tableNumber: tableForm.tableNumber.trim() || undefined,
+          seatingCapacity: Number(tableForm.seatingCapacity) || undefined,
+          sectionName: tableForm.sectionName.trim() || undefined,
+          isActive: tableForm.isActive,
+        },
+        token || undefined,
+      );
+      setEditingTable(null);
+      setTableForm({ tableNumber: '', seatingCapacity: 4, sectionName: '', isActive: true });
+      setSuccessMsg(`Table ${editingTable.tableNumber} updated successfully`);
+      loadTables();
+      setTimeout(() => setSuccessMsg(null), 3000);
+    } catch (err: any) {
+      setErrorMsg(`Failed to update table: ${err.message}`);
+    }
+  };
+
+  const handleToggleTableStatus = async (table: TableQrInfo) => {
+    setErrorMsg(null);
+    try {
+      const updatedStatus = !table.isActive;
+      await TableQrApiClient.updateTableStatus(
+        restaurantId,
+        table.tableId,
+        updatedStatus,
+        token || undefined,
+      );
+      setSuccessMsg(`Table ${table.tableNumber} marked ${updatedStatus ? 'active' : 'inactive'}`);
+      loadTables();
+      setTimeout(() => setSuccessMsg(null), 3000);
+    } catch (err: any) {
+      setErrorMsg(`Failed to update table status: ${err.message}`);
+    }
+  };
+
+  const handleDeleteTable = async (table: TableQrInfo) => {
+    if (!confirm(`Are you sure you want to delete Table ${table.tableNumber}? Active orders may be linked.`)) {
+      return;
+    }
+    setErrorMsg(null);
+    try {
+      await TableQrApiClient.deleteTable(restaurantId, table.tableId, token || undefined);
+      setSuccessMsg(`Table ${table.tableNumber} deleted`);
+      loadTables();
+      setTimeout(() => setSuccessMsg(null), 3000);
+    } catch (err: any) {
+      setErrorMsg(`Failed to delete table: ${err.message}`);
+    }
+  };
+
+  const handleDispatchDelivery = async () => {
+    if (!riderModalOrder) return;
+    await handleUpdateOrderStatus(riderModalOrder.id, 'OUT_FOR_DELIVERY', {
+      riderName: riderName.trim() || undefined,
+      riderPhone: riderPhone.trim() || undefined,
+    });
+    setRiderModalOrder(null);
+    setRiderName('');
+    setRiderPhone('');
   };
 
   // Load Menu Categories and Items
@@ -240,11 +352,21 @@ export default function RestaurantDashboard() {
   };
 
   // KDS Action: Advance Lifecycle Status
-  const handleUpdateOrderStatus = async (orderId: string, nextStatus: OrderStatus) => {
+  const handleUpdateOrderStatus = async (
+    orderId: string,
+    nextStatus: OrderStatus,
+    riderDetails?: { riderName?: string; riderPhone?: string },
+  ) => {
     setActionLoadingId(orderId);
     setErrorMsg(null);
     try {
-      const updated = await OrderApiClient.updateStatus(restaurantId, orderId, nextStatus, token || undefined);
+      const updated = await OrderApiClient.updateStatus(
+        restaurantId,
+        orderId,
+        nextStatus,
+        riderDetails,
+        token || undefined,
+      );
       setOrders((prev) => prev.map((o) => (o.id === orderId ? updated : o)));
       setSuccessMsg(`Order ${updated.orderNumber} transitioned to ${nextStatus}`);
       setTimeout(() => setSuccessMsg(null), 3000);
@@ -573,11 +695,11 @@ export default function RestaurantDashboard() {
                 display: 'flex',
                 gap: '0.5rem',
                 flexWrap: 'wrap',
-                marginBottom: '1.5rem',
+                marginBottom: '1rem',
                 alignItems: 'center',
               }}
             >
-              <span style={{ fontSize: '0.875rem', fontWeight: 600, color: '#475569' }}>Status Filter:</span>
+              <span style={{ fontSize: '0.875rem', fontWeight: 600, color: '#475569' }}>Status:</span>
               {(['ALL', 'PLACED', 'ACCEPTED', 'PREPARING', 'READY_FOR_PICKUP', 'SERVED', 'FULFILLED', 'REJECTED'] as const).map(
                 (status) => (
                   <button
@@ -596,6 +718,40 @@ export default function RestaurantDashboard() {
                     }}
                   >
                     {status.replace(/_/g, ' ')}
+                  </button>
+                ),
+              )}
+            </div>
+
+            {/* Fulfilment Filter Pills (Phase 7) */}
+            <div
+              style={{
+                display: 'flex',
+                gap: '0.5rem',
+                flexWrap: 'wrap',
+                marginBottom: '1.5rem',
+                alignItems: 'center',
+              }}
+            >
+              <span style={{ fontSize: '0.875rem', fontWeight: 600, color: '#475569' }}>Fulfilment:</span>
+              {(['ALL', 'DINE_IN', 'TAKEAWAY', 'DELIVERY'] as const).map(
+                (fType) => (
+                  <button
+                    key={fType}
+                    onClick={() => setKdsFulfilmentFilter(fType)}
+                    style={{
+                      padding: '0.4rem 0.8rem',
+                      borderRadius: '20px',
+                      border: '1px solid',
+                      borderColor: kdsFulfilmentFilter === fType ? '#2563eb' : '#cbd5e1',
+                      backgroundColor: kdsFulfilmentFilter === fType ? '#2563eb' : '#ffffff',
+                      color: kdsFulfilmentFilter === fType ? '#ffffff' : '#334155',
+                      fontSize: '0.8125rem',
+                      fontWeight: 600,
+                      cursor: 'pointer',
+                    }}
+                  >
+                    {fType.replace(/_/g, ' ')}
                   </button>
                 ),
               )}
@@ -634,7 +790,7 @@ export default function RestaurantDashboard() {
                   const isAccepted = order.status === 'ACCEPTED';
                   const isPreparing = order.status === 'PREPARING';
                   const isReady = order.status === 'READY_FOR_PICKUP';
-                  const isTerminal = ['FULFILLED', 'SERVED', 'REJECTED', 'CANCELLED_BY_CUSTOMER'].includes(order.status);
+                  const isTerminal = ['FULFILLED', 'REJECTED', 'CANCELLED_BY_CUSTOMER'].includes(order.status);
 
                   return (
                     <div
@@ -735,6 +891,11 @@ export default function RestaurantDashboard() {
                         {order.deliveryDetail?.address && (
                           <div style={{ color: '#64748b', fontSize: '0.8rem', marginTop: '0.25rem' }}>
                             📍 {order.deliveryDetail.address.addressLine1}, {order.deliveryDetail.address.pinCode}
+                          </div>
+                        )}
+                        {order.deliveryDetail?.riderName && (
+                          <div style={{ color: '#0369a1', fontWeight: 600, fontSize: '0.8rem', marginTop: '0.25rem' }}>
+                            🛵 Rider: {order.deliveryDetail.riderName} {order.deliveryDetail.riderPhone ? `(${order.deliveryDetail.riderPhone})` : ''}
                           </div>
                         )}
                         {order.pickupCode && (
@@ -861,21 +1022,59 @@ export default function RestaurantDashboard() {
                         )}
 
                         {isReady && (
+                          order.fulfilmentType === 'DELIVERY' ? (
+                            <button
+                              disabled={actionLoadingId === order.id}
+                              onClick={() => {
+                                setRiderModalOrder(order);
+                                setRiderName('');
+                                setRiderPhone('');
+                              }}
+                              style={{
+                                flex: 1,
+                                backgroundColor: '#ea580c',
+                                color: '#fff',
+                                border: 'none',
+                                padding: '0.6rem',
+                                borderRadius: '6px',
+                                fontWeight: 700,
+                                cursor: 'pointer',
+                              }}
+                            >
+                              🛵 Assign Rider & Dispatch
+                            </button>
+                          ) : (
+                            <button
+                              disabled={actionLoadingId === order.id}
+                              onClick={() =>
+                                handleUpdateOrderStatus(
+                                  order.id,
+                                  order.fulfilmentType === 'DINE_IN' ? 'SERVED' : 'FULFILLED',
+                                )
+                              }
+                              style={{
+                                flex: 1,
+                                backgroundColor: '#059669',
+                                color: '#fff',
+                                border: 'none',
+                                padding: '0.6rem',
+                                borderRadius: '6px',
+                                fontWeight: 700,
+                                cursor: 'pointer',
+                              }}
+                            >
+                              {order.fulfilmentType === 'DINE_IN' ? '🍽️ Mark Served' : '✅ Complete Order'}
+                            </button>
+                          )
+                        )}
+
+                        {order.status === 'SERVED' && (
                           <button
                             disabled={actionLoadingId === order.id}
-                            onClick={() =>
-                              handleUpdateOrderStatus(
-                                order.id,
-                                order.fulfilmentType === 'DINE_IN'
-                                  ? 'SERVED'
-                                  : order.fulfilmentType === 'DELIVERY'
-                                  ? 'OUT_FOR_DELIVERY'
-                                  : 'FULFILLED',
-                              )
-                            }
+                            onClick={() => handleUpdateOrderStatus(order.id, 'FULFILLED')}
                             style={{
                               flex: 1,
-                              backgroundColor: '#059669',
+                              backgroundColor: '#16a34a',
                               color: '#fff',
                               border: 'none',
                               padding: '0.6rem',
@@ -884,11 +1083,26 @@ export default function RestaurantDashboard() {
                               cursor: 'pointer',
                             }}
                           >
-                            {order.fulfilmentType === 'DINE_IN'
-                              ? '🍽️ Mark Served'
-                              : order.fulfilmentType === 'DELIVERY'
-                              ? '🛵 Out for Delivery'
-                              : '✅ Complete Order'}
+                            ✅ Mark Fulfilled / Bill Paid
+                          </button>
+                        )}
+
+                        {order.status === 'OUT_FOR_DELIVERY' && (
+                          <button
+                            disabled={actionLoadingId === order.id}
+                            onClick={() => handleUpdateOrderStatus(order.id, 'FULFILLED')}
+                            style={{
+                              flex: 1,
+                              backgroundColor: '#16a34a',
+                              color: '#fff',
+                              border: 'none',
+                              padding: '0.6rem',
+                              borderRadius: '6px',
+                              fontWeight: 700,
+                              cursor: 'pointer',
+                            }}
+                          >
+                            ✅ Confirm Delivered
                           </button>
                         )}
 
@@ -1174,22 +1388,42 @@ export default function RestaurantDashboard() {
               <div>
                 <h2 style={{ margin: '0 0 0.25rem 0', color: '#0f172a' }}>Dine-In Tables & QR Management</h2>
                 <p style={{ margin: 0, color: '#64748b', fontSize: '0.875rem' }}>
-                  Manage cryptographically signed HMAC table QR codes. Generating a replacement immediately invalidates old tokens.
+                  Manage tables, seating capacity, sections, and cryptographically signed HMAC table QR codes.
                 </p>
               </div>
-              <button
-                onClick={loadTables}
-                style={{
-                  backgroundColor: '#ffffff',
-                  border: '1px solid #cbd5e1',
-                  padding: '0.6rem 1.2rem',
-                  borderRadius: '6px',
-                  fontWeight: 600,
-                  cursor: 'pointer',
-                }}
-              >
-                🔄 Refresh Tables
-              </button>
+              <div style={{ display: 'flex', gap: '0.75rem' }}>
+                <button
+                  onClick={() => {
+                    setEditingTable(null);
+                    setTableForm({ tableNumber: '', seatingCapacity: 4, sectionName: '', isActive: true });
+                    setShowAddTableModal(true);
+                  }}
+                  style={{
+                    backgroundColor: '#ea580c',
+                    color: '#ffffff',
+                    border: 'none',
+                    padding: '0.6rem 1.2rem',
+                    borderRadius: '6px',
+                    fontWeight: 600,
+                    cursor: 'pointer',
+                  }}
+                >
+                  + Add Table
+                </button>
+                <button
+                  onClick={loadTables}
+                  style={{
+                    backgroundColor: '#ffffff',
+                    border: '1px solid #cbd5e1',
+                    padding: '0.6rem 1.2rem',
+                    borderRadius: '6px',
+                    fontWeight: 600,
+                    cursor: 'pointer',
+                  }}
+                >
+                  🔄 Refresh Tables
+                </button>
+              </div>
             </div>
 
             {tables.length === 0 ? (
@@ -1202,7 +1436,7 @@ export default function RestaurantDashboard() {
                   border: '1px solid #e2e8f0',
                 }}
               >
-                No dining tables configured for this restaurant.
+                No dining tables configured for this restaurant. Click "+ Add Table" above to create one.
               </div>
             ) : (
               <div
@@ -1246,6 +1480,7 @@ export default function RestaurantDashboard() {
 
                       <div style={{ fontSize: '0.85rem', color: '#64748b', marginBottom: '1rem', lineHeight: '1.5' }}>
                         <div><strong>Capacity:</strong> {tbl.seatingCapacity} seats</div>
+                        {tbl.sectionName && <div><strong>Section:</strong> {tbl.sectionName}</div>}
                         <div><strong>Status:</strong> {tbl.isActive ? 'In Service' : 'Out of Service'}</div>
                         {tbl.hasActiveToken && tbl.activeTokenHash && (
                           <div style={{ wordBreak: 'break-all', marginTop: '0.25rem' }}>
@@ -1260,54 +1495,115 @@ export default function RestaurantDashboard() {
                       </div>
                     </div>
 
-                    <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', borderTop: '1px solid #f1f5f9', paddingTop: '0.75rem' }}>
-                      <button
-                        onClick={() => handleGenerateQr(tbl.tableId, tbl.tableNumber)}
-                        style={{
-                          flex: 1,
-                          backgroundColor: '#ea580c',
-                          color: '#ffffff',
-                          border: 'none',
-                          padding: '0.5rem 0.75rem',
-                          borderRadius: '6px',
-                          fontWeight: 600,
-                          fontSize: '0.85rem',
-                          cursor: 'pointer',
-                        }}
-                      >
-                        Generate Replacement
-                      </button>
-                      <button
-                        onClick={() => handleRevokeQr(tbl.tableId, tbl.tableNumber)}
-                        disabled={!tbl.hasActiveToken}
-                        style={{
-                          backgroundColor: tbl.hasActiveToken ? '#fef2f2' : '#f8fafc',
-                          color: tbl.hasActiveToken ? '#dc2626' : '#94a3b8',
-                          border: `1px solid ${tbl.hasActiveToken ? '#fecaca' : '#e2e8f0'}`,
-                          padding: '0.5rem 0.75rem',
-                          borderRadius: '6px',
-                          fontWeight: 600,
-                          fontSize: '0.85rem',
-                          cursor: tbl.hasActiveToken ? 'pointer' : 'not-allowed',
-                        }}
-                      >
-                        Revoke
-                      </button>
-                      <button
-                        onClick={() => handleInspectQr(tbl.tableId)}
-                        style={{
-                          backgroundColor: '#f1f5f9',
-                          color: '#334155',
-                          border: '1px solid #cbd5e1',
-                          padding: '0.5rem 0.75rem',
-                          borderRadius: '6px',
-                          fontWeight: 600,
-                          fontSize: '0.85rem',
-                          cursor: 'pointer',
-                        }}
-                      >
-                        Inspect
-                      </button>
+                    <div>
+                      <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', borderTop: '1px solid #f1f5f9', paddingTop: '0.75rem' }}>
+                        <button
+                          onClick={() => handleGenerateQr(tbl.tableId, tbl.tableNumber)}
+                          style={{
+                            flex: 1,
+                            backgroundColor: '#ea580c',
+                            color: '#ffffff',
+                            border: 'none',
+                            padding: '0.5rem 0.75rem',
+                            borderRadius: '6px',
+                            fontWeight: 600,
+                            fontSize: '0.85rem',
+                            cursor: 'pointer',
+                          }}
+                        >
+                          Generate QR
+                        </button>
+                        <button
+                          onClick={() => handleRevokeQr(tbl.tableId, tbl.tableNumber)}
+                          disabled={!tbl.hasActiveToken}
+                          style={{
+                            backgroundColor: tbl.hasActiveToken ? '#fef2f2' : '#f8fafc',
+                            color: tbl.hasActiveToken ? '#dc2626' : '#94a3b8',
+                            border: `1px solid ${tbl.hasActiveToken ? '#fecaca' : '#e2e8f0'}`,
+                            padding: '0.5rem 0.75rem',
+                            borderRadius: '6px',
+                            fontWeight: 600,
+                            fontSize: '0.85rem',
+                            cursor: tbl.hasActiveToken ? 'pointer' : 'not-allowed',
+                          }}
+                        >
+                          Revoke QR
+                        </button>
+                        <button
+                          onClick={() => handleInspectQr(tbl.tableId)}
+                          style={{
+                            backgroundColor: '#f1f5f9',
+                            color: '#334155',
+                            border: '1px solid #cbd5e1',
+                            padding: '0.5rem 0.75rem',
+                            borderRadius: '6px',
+                            fontWeight: 600,
+                            fontSize: '0.85rem',
+                            cursor: 'pointer',
+                          }}
+                        >
+                          Inspect
+                        </button>
+                      </div>
+
+                      <div style={{ display: 'flex', gap: '0.5rem', marginTop: '0.5rem' }}>
+                        <button
+                          onClick={() => {
+                            setEditingTable(tbl);
+                            setTableForm({
+                              tableNumber: tbl.tableNumber,
+                              seatingCapacity: tbl.seatingCapacity,
+                              sectionName: tbl.sectionName || '',
+                              isActive: tbl.isActive,
+                            });
+                            setShowAddTableModal(true);
+                          }}
+                          style={{
+                            flex: 1,
+                            backgroundColor: '#ffffff',
+                            color: '#475569',
+                            border: '1px solid #cbd5e1',
+                            padding: '0.4rem 0.6rem',
+                            borderRadius: '4px',
+                            fontSize: '0.8rem',
+                            fontWeight: 600,
+                            cursor: 'pointer',
+                          }}
+                        >
+                          ✏️ Edit
+                        </button>
+                        <button
+                          onClick={() => handleToggleTableStatus(tbl)}
+                          style={{
+                            flex: 1,
+                            backgroundColor: tbl.isActive ? '#fef3c7' : '#ecfdf5',
+                            color: tbl.isActive ? '#92400e' : '#065f46',
+                            border: `1px solid ${tbl.isActive ? '#fde68a' : '#a7f3d0'}`,
+                            padding: '0.4rem 0.6rem',
+                            borderRadius: '4px',
+                            fontSize: '0.8rem',
+                            fontWeight: 600,
+                            cursor: 'pointer',
+                          }}
+                        >
+                          {tbl.isActive ? 'Deactivate' : 'Activate'}
+                        </button>
+                        <button
+                          onClick={() => handleDeleteTable(tbl)}
+                          style={{
+                            backgroundColor: '#ffffff',
+                            color: '#dc2626',
+                            border: '1px solid #fecaca',
+                            padding: '0.4rem 0.6rem',
+                            borderRadius: '4px',
+                            fontSize: '0.8rem',
+                            fontWeight: 600,
+                            cursor: 'pointer',
+                          }}
+                        >
+                          🗑️ Delete
+                        </button>
+                      </div>
                     </div>
                   </div>
                 ))}
@@ -1915,6 +2211,244 @@ export default function RestaurantDashboard() {
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* RIDER ASSIGNMENT MODAL (Phase 7 Delivery) */}
+      {riderModalOrder && (
+        <div
+          style={{
+            position: 'fixed',
+            inset: 0,
+            backgroundColor: 'rgba(0,0,0,0.5)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            padding: '1rem',
+            zIndex: 1000,
+          }}
+        >
+          <div
+            style={{
+              backgroundColor: '#ffffff',
+              borderRadius: '8px',
+              maxWidth: '450px',
+              width: '100%',
+              padding: '1.5rem',
+            }}
+          >
+            <h3 style={{ margin: '0 0 0.5rem 0', color: '#0f172a' }}>
+              🛵 Dispatch Delivery: #{riderModalOrder.orderNumber}
+            </h3>
+            <p style={{ color: '#475569', fontSize: '0.875rem', marginBottom: '1.25rem' }}>
+              Assign your in-house or contracted delivery partner details. This will update the customer tracking screen and mark the order as <strong>Out for Delivery</strong>.
+            </p>
+
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+              <div>
+                <label style={{ display: 'block', fontSize: '0.85rem', fontWeight: 600, marginBottom: '0.25rem' }}>
+                  Rider / Driver Name
+                </label>
+                <input
+                  type="text"
+                  placeholder="e.g. Ramesh Kumar"
+                  value={riderName}
+                  onChange={(e) => setRiderName(e.target.value)}
+                  style={{
+                    width: '100%',
+                    padding: '0.6rem',
+                    borderRadius: '4px',
+                    border: '1px solid #cbd5e1',
+                    boxSizing: 'border-box',
+                  }}
+                />
+              </div>
+
+              <div>
+                <label style={{ display: 'block', fontSize: '0.85rem', fontWeight: 600, marginBottom: '0.25rem' }}>
+                  Rider Contact Phone
+                </label>
+                <input
+                  type="tel"
+                  placeholder="e.g. +91 98765 43210"
+                  value={riderPhone}
+                  onChange={(e) => setRiderPhone(e.target.value)}
+                  style={{
+                    width: '100%',
+                    padding: '0.6rem',
+                    borderRadius: '4px',
+                    border: '1px solid #cbd5e1',
+                    boxSizing: 'border-box',
+                  }}
+                />
+              </div>
+
+              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.75rem', marginTop: '0.5rem' }}>
+                <button
+                  type="button"
+                  onClick={() => setRiderModalOrder(null)}
+                  style={{
+                    padding: '0.6rem 1rem',
+                    borderRadius: '4px',
+                    border: '1px solid #cbd5e1',
+                    backgroundColor: '#fff',
+                    cursor: 'pointer',
+                  }}
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  onClick={handleDispatchDelivery}
+                  style={{
+                    padding: '0.6rem 1.25rem',
+                    borderRadius: '4px',
+                    backgroundColor: '#ea580c',
+                    color: '#fff',
+                    border: 'none',
+                    fontWeight: 600,
+                    cursor: 'pointer',
+                  }}
+                >
+                  Dispatch Order
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ADD / EDIT TABLE MODAL (Phase 7 Table Management) */}
+      {showAddTableModal && (
+        <div
+          style={{
+            position: 'fixed',
+            inset: 0,
+            backgroundColor: 'rgba(0,0,0,0.5)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            padding: '1rem',
+            zIndex: 1000,
+          }}
+        >
+          <div
+            style={{
+              backgroundColor: '#ffffff',
+              borderRadius: '8px',
+              maxWidth: '450px',
+              width: '100%',
+              padding: '1.5rem',
+            }}
+          >
+            <h3 style={{ margin: '0 0 1.25rem 0' }}>
+              {editingTable ? `Edit Table ${editingTable.tableNumber}` : 'Add New Dining Table'}
+            </h3>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+              <div>
+                <label style={{ display: 'block', fontSize: '0.85rem', fontWeight: 600, marginBottom: '0.25rem' }}>
+                  Table Number / Identifier *
+                </label>
+                <input
+                  required
+                  type="text"
+                  placeholder="e.g. T1, T2, Terrace-5"
+                  value={tableForm.tableNumber}
+                  onChange={(e) => setTableForm({ ...tableForm, tableNumber: e.target.value })}
+                  style={{
+                    width: '100%',
+                    padding: '0.6rem',
+                    borderRadius: '4px',
+                    border: '1px solid #cbd5e1',
+                    boxSizing: 'border-box',
+                  }}
+                />
+              </div>
+
+              <div>
+                <label style={{ display: 'block', fontSize: '0.85rem', fontWeight: 600, marginBottom: '0.25rem' }}>
+                  Seating Capacity (persons)
+                </label>
+                <input
+                  type="number"
+                  min="1"
+                  max="50"
+                  value={tableForm.seatingCapacity}
+                  onChange={(e) => setTableForm({ ...tableForm, seatingCapacity: Number(e.target.value) })}
+                  style={{
+                    width: '100%',
+                    padding: '0.6rem',
+                    borderRadius: '4px',
+                    border: '1px solid #cbd5e1',
+                    boxSizing: 'border-box',
+                  }}
+                />
+              </div>
+
+              <div>
+                <label style={{ display: 'block', fontSize: '0.85rem', fontWeight: 600, marginBottom: '0.25rem' }}>
+                  Section / Floor Name (optional)
+                </label>
+                <input
+                  type="text"
+                  placeholder="e.g. Main Hall, Rooftop, Garden"
+                  value={tableForm.sectionName}
+                  onChange={(e) => setTableForm({ ...tableForm, sectionName: e.target.value })}
+                  style={{
+                    width: '100%',
+                    padding: '0.6rem',
+                    borderRadius: '4px',
+                    border: '1px solid #cbd5e1',
+                    boxSizing: 'border-box',
+                  }}
+                />
+              </div>
+
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginTop: '0.25rem' }}>
+                <input
+                  type="checkbox"
+                  id="tableActiveCheck"
+                  checked={tableForm.isActive}
+                  onChange={(e) => setTableForm({ ...tableForm, isActive: e.target.checked })}
+                  style={{ width: '16px', height: '16px' }}
+                />
+                <label htmlFor="tableActiveCheck" style={{ fontSize: '0.875rem', color: '#1e293b', fontWeight: 500 }}>
+                  Table is in service (ready for orders)
+                </label>
+              </div>
+
+              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.75rem', marginTop: '0.5rem' }}>
+                <button
+                  type="button"
+                  onClick={() => setShowAddTableModal(false)}
+                  style={{
+                    padding: '0.6rem 1rem',
+                    borderRadius: '4px',
+                    border: '1px solid #cbd5e1',
+                    backgroundColor: '#fff',
+                    cursor: 'pointer',
+                  }}
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  onClick={editingTable ? handleUpdateTable : handleCreateTable}
+                  style={{
+                    padding: '0.6rem 1.25rem',
+                    borderRadius: '4px',
+                    backgroundColor: '#ea580c',
+                    color: '#fff',
+                    border: 'none',
+                    fontWeight: 600,
+                    cursor: 'pointer',
+                  }}
+                >
+                  {editingTable ? 'Update Table' : 'Save Table'}
+                </button>
+              </div>
+            </div>
           </div>
         </div>
       )}

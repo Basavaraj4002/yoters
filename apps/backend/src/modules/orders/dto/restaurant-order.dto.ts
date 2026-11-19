@@ -21,6 +21,16 @@ export class UpdateOrderStatusDto {
   @ApiProperty({ description: 'Target order status', enum: OrderStatus })
   @IsEnum(OrderStatus)
   status: OrderStatus;
+
+  @ApiPropertyOptional({ description: 'Assigned delivery rider name', example: 'Manoj Kumar' })
+  @IsOptional()
+  @IsString()
+  riderName?: string;
+
+  @ApiPropertyOptional({ description: 'Assigned delivery rider contact phone', example: '+91 98765 43210' })
+  @IsOptional()
+  @IsString()
+  riderPhone?: string;
 }
 
 export class RecordCashCollectionDto {

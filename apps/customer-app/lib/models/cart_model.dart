@@ -70,6 +70,7 @@ class RestaurantCartGroup {
   final List<CartItem> items;
   FulfilmentType fulfilmentType;
   String? tableId;
+  String? tableNumber;
   String? addressId;
   String? specialInstructions;
 
@@ -79,6 +80,7 @@ class RestaurantCartGroup {
     List<CartItem>? items,
     this.fulfilmentType = FulfilmentType.takeaway,
     this.tableId,
+    this.tableNumber,
     this.addressId,
     this.specialInstructions,
   }) : items = items ?? [];

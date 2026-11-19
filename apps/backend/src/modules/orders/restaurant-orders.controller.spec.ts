@@ -97,5 +97,23 @@ describe('RestaurantOrdersController', () => {
       '127.0.0.1',
     );
   });
+
+  it('delegates updateStatus with rider details for OUT_FOR_DELIVERY', async () => {
+    await controller.updateStatus(
+      'rest-1',
+      'ord-101',
+      'staff-1',
+      { status: OrderStatus.OUT_FOR_DELIVERY, riderName: 'Ramesh', riderPhone: '+919876543210' },
+      { ip: '127.0.0.1' } as any,
+    );
+    expect(ordersService.updateRestaurantOrderStatus).toHaveBeenCalledWith(
+      'rest-1',
+      'ord-101',
+      'staff-1',
+      OrderStatus.OUT_FOR_DELIVERY,
+      '127.0.0.1',
+      { riderName: 'Ramesh', riderPhone: '+919876543210' },
+    );
+  });
 });
 

@@ -152,6 +152,19 @@ class DiscoveryProvider extends ChangeNotifier {
     return items.where((i) => i.dietaryType == _dietaryFilter).toList();
   }
 
+  Future<List<DiningTable>> fetchTablesForRestaurant(String restaurantId) async {
+    try {
+      final res = await _apiClient.get('restaurants/$restaurantId/tables');
+      if (res is List) {
+        return res
+            .map((t) => DiningTable.fromJson(t as Map<String, dynamic>))
+            .where((t) => t.status != 'INACTIVE')
+            .toList();
+      }
+    } catch (_) {}
+    return [];
+  }
+
   void setRestaurantsForTesting(List<RestaurantModel> list) {
     _restaurants = list;
     _applyFilters();

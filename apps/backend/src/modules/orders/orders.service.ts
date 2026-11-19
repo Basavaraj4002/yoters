@@ -138,6 +138,47 @@ export class OrdersService {
     return order;
   }
 
+  async getPublicOrderTracking(orderNumber: string) {
+    const order = await this.prisma.order.findUnique({
+      where: { orderNumber },
+      select: {
+        id: true,
+        orderNumber: true,
+        status: true,
+        fulfilmentType: true,
+        subtotalPaise: true,
+        taxPaise: true,
+        deliveryFeePaise: true,
+        totalAmountPaise: true,
+        pickupCode: true,
+        estimatedReadyAt: true,
+        createdAt: true,
+        restaurant: {
+          select: { id: true, name: true, phone: true, addressLine1: true },
+        },
+        table: {
+          select: { id: true, tableNumber: true, sectionName: true },
+        },
+        items: {
+          select: { id: true, itemName: true, quantity: true, unitPricePaise: true, totalPricePaise: true },
+        },
+        statusEvents: {
+          select: { id: true, previousStatus: true, newStatus: true, createdAt: true, notes: true },
+          orderBy: { createdAt: 'asc' },
+        },
+        deliveryDetail: {
+          select: { riderName: true, riderPhone: true, dispatchedAt: true, deliveredAt: true },
+        },
+      },
+    });
+
+    if (!order) {
+      throw new NotFoundException('Order not found');
+    }
+
+    return order;
+  }
+
   // =========================================================================
   // CUSTOMER CANCELLATION ENGINE
   // =========================================================================
@@ -502,6 +543,7 @@ export class OrdersService {
     actorId: string,
     newStatus: OrderStatus,
     ipAddress?: string,
+    riderDetails?: { riderName?: string; riderPhone?: string },
   ) {
     const order = await this.prisma.order.findUnique({
       where: { id: orderId },
@@ -560,6 +602,25 @@ export class OrdersService {
         );
       }
 
+      // If dispatching for delivery, update rider info & dispatched timestamp
+      if (newStatus === OrderStatus.OUT_FOR_DELIVERY) {
+        await tx.deliveryDetail.updateMany({
+          where: { orderId },
+          data: {
+            riderName: riderDetails?.riderName ?? undefined,
+            riderPhone: riderDetails?.riderPhone ?? undefined,
+            dispatchedAt: new Date(),
+          },
+        });
+      } else if (newStatus === OrderStatus.FULFILLED && current.fulfilmentType === FulfilmentType.DELIVERY) {
+        await tx.deliveryDetail.updateMany({
+          where: { orderId },
+          data: {
+            deliveredAt: new Date(),
+          },
+        });
+      }
+
       const transitioned = await tx.order.update({
         where: { id: orderId },
         data: { status: newStatus },
@@ -567,6 +628,7 @@ export class OrdersService {
           items: true,
           table: { select: { id: true, tableNumber: true, sectionName: true } },
           user: { select: { id: true, phone: true, profile: { select: { firstName: true, lastName: true } } } },
+          deliveryDetail: { include: { address: true } },
         },
       });
 
@@ -576,7 +638,7 @@ export class OrdersService {
           previousStatus: current.status,
           newStatus,
           actorId,
-          notes: `Status advanced to ${newStatus} by kitchen staff`,
+          notes: `Status advanced to ${newStatus} by kitchen staff${riderDetails?.riderName ? ` (Rider: ${riderDetails.riderName})` : ''}`,
         },
       });
 
@@ -591,7 +653,7 @@ export class OrdersService {
       action: 'ORDER_STATUS_UPDATED',
       resourceType: 'order',
       resourceId: orderId,
-      payload: { restaurantId, previousStatus: order.status, newStatus },
+      payload: { restaurantId, previousStatus: order.status, newStatus, riderDetails },
       ipAddress,
     });
 
