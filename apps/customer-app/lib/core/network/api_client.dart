@@ -71,16 +71,18 @@ class ApiClient {
   }
 
   Future<dynamic> get(String endpoint, {Map<String, dynamic>? queryParameters}) async {
+    Uri? targetUri;
     try {
       final uri = _resolveUri(endpoint, queryParameters);
+      targetUri = uri;
       final response = await _client
           .get(uri, headers: _buildHeaders())
           .timeout(EnvConfig.connectTimeout);
       return _handleResponse(response);
     } on SocketException catch (_) {
-      throw NetworkException('Unable to connect to server. Please check your internet connection.');
+      throw NetworkException('Unable to reach backend at ${targetUri ?? _baseUrl}. Ensure the NestJS server is running on port 3000.');
     } on TimeoutException {
-      throw NetworkException('Connection timed out. Please try again.');
+      throw NetworkException('Connection timed out reaching ${targetUri ?? _baseUrl}. Check that the backend server is running.');
     } catch (e) {
       if (e is ApiException || e is NetworkException) rethrow;
       throw NetworkException(e.toString());
@@ -88,8 +90,10 @@ class ApiClient {
   }
 
   Future<dynamic> post(String endpoint, {dynamic body, Map<String, String>? headers}) async {
+    Uri? targetUri;
     try {
       final uri = _resolveUri(endpoint);
+      targetUri = uri;
       final response = await _client
           .post(
             uri,
@@ -99,9 +103,9 @@ class ApiClient {
           .timeout(EnvConfig.connectTimeout);
       return _handleResponse(response);
     } on SocketException catch (_) {
-      throw NetworkException('Unable to connect to server. Please check your internet connection.');
+      throw NetworkException('Unable to reach backend at ${targetUri ?? _baseUrl}. Ensure the NestJS server is running on port 3000.');
     } on TimeoutException {
-      throw NetworkException('Connection timed out. Please try again.');
+      throw NetworkException('Connection timed out reaching ${targetUri ?? _baseUrl}. Check that the backend server is running.');
     } catch (e) {
       if (e is ApiException || e is NetworkException) rethrow;
       throw NetworkException(e.toString());
@@ -109,8 +113,10 @@ class ApiClient {
   }
 
   Future<dynamic> put(String endpoint, {dynamic body}) async {
+    Uri? targetUri;
     try {
       final uri = _resolveUri(endpoint);
+      targetUri = uri;
       final response = await _client
           .put(
             uri,
@@ -120,9 +126,32 @@ class ApiClient {
           .timeout(EnvConfig.connectTimeout);
       return _handleResponse(response);
     } on SocketException catch (_) {
-      throw NetworkException('Unable to connect to server. Please check your internet connection.');
+      throw NetworkException('Unable to reach backend at ${targetUri ?? _baseUrl}. Ensure the NestJS server is running on port 3000.');
     } on TimeoutException {
-      throw NetworkException('Connection timed out. Please try again.');
+      throw NetworkException('Connection timed out reaching ${targetUri ?? _baseUrl}. Check that the backend server is running.');
+    } catch (e) {
+      if (e is ApiException || e is NetworkException) rethrow;
+      throw NetworkException(e.toString());
+    }
+  }
+
+  Future<dynamic> patch(String endpoint, {dynamic body}) async {
+    Uri? targetUri;
+    try {
+      final uri = _resolveUri(endpoint);
+      targetUri = uri;
+      final response = await _client
+          .patch(
+            uri,
+            headers: _buildHeaders(),
+            body: body != null ? jsonEncode(body) : null,
+          )
+          .timeout(EnvConfig.connectTimeout);
+      return _handleResponse(response);
+    } on SocketException catch (_) {
+      throw NetworkException('Unable to reach backend at ${targetUri ?? _baseUrl}. Ensure the NestJS server is running on port 3000.');
+    } on TimeoutException {
+      throw NetworkException('Connection timed out reaching ${targetUri ?? _baseUrl}. Check that the backend server is running.');
     } catch (e) {
       if (e is ApiException || e is NetworkException) rethrow;
       throw NetworkException(e.toString());
@@ -130,16 +159,18 @@ class ApiClient {
   }
 
   Future<dynamic> delete(String endpoint) async {
+    Uri? targetUri;
     try {
       final uri = _resolveUri(endpoint);
+      targetUri = uri;
       final response = await _client
           .delete(uri, headers: _buildHeaders())
           .timeout(EnvConfig.connectTimeout);
       return _handleResponse(response);
     } on SocketException catch (_) {
-      throw NetworkException('Unable to connect to server. Please check your internet connection.');
+      throw NetworkException('Unable to reach backend at ${targetUri ?? _baseUrl}. Ensure the NestJS server is running on port 3000.');
     } on TimeoutException {
-      throw NetworkException('Connection timed out. Please try again.');
+      throw NetworkException('Connection timed out reaching ${targetUri ?? _baseUrl}. Check that the backend server is running.');
     } catch (e) {
       if (e is ApiException || e is NetworkException) rethrow;
       throw NetworkException(e.toString());
@@ -157,6 +188,11 @@ class ApiClient {
     }
 
     if (response.statusCode >= 200 && response.statusCode < 300) {
+      if (jsonBody is Map<String, dynamic> &&
+          jsonBody.containsKey('data') &&
+          (jsonBody.containsKey('success') || jsonBody.containsKey('statusCode'))) {
+        return jsonBody['data'] ?? jsonBody;
+      }
       return jsonBody;
     }
 

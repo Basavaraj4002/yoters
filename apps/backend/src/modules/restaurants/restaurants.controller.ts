@@ -7,6 +7,7 @@ import {
   Delete,
   Body,
   Param,
+  Query,
   Req,
   UseGuards,
   HttpCode,
@@ -54,8 +55,29 @@ export class RestaurantsController {
   @Public()
   @Get('public')
   @ApiOperation({ summary: 'List all active restaurants for public customer discovery' })
-  async getPublicRestaurants() {
-    return this.restaurantsService.getPublicRestaurants();
+  async getPublicRestaurants(
+    @Query('city') city?: string,
+    @Query('search') search?: string,
+    @Query('lat') lat?: string,
+    @Query('lng') lng?: string,
+    @Query('radiusKm') radiusKm?: string,
+    @Query('page') page?: string,
+    @Query('limit') limit?: string,
+  ) {
+    const parsedLat = lat !== undefined ? Number(lat) : undefined;
+    const parsedLng = lng !== undefined ? Number(lng) : undefined;
+    const parsedRadius = radiusKm !== undefined ? Number(radiusKm) : undefined;
+    const parsedPage = page !== undefined ? Number(page) : undefined;
+    const parsedLimit = limit !== undefined ? Number(limit) : undefined;
+    return this.restaurantsService.getPublicRestaurants(
+      city,
+      search,
+      Number.isFinite(parsedLat) ? parsedLat : undefined,
+      Number.isFinite(parsedLng) ? parsedLng : undefined,
+      Number.isFinite(parsedRadius) ? parsedRadius : undefined,
+      Number.isFinite(parsedPage) ? parsedPage : undefined,
+      Number.isFinite(parsedLimit) ? parsedLimit : undefined,
+    );
   }
 
   @Public()

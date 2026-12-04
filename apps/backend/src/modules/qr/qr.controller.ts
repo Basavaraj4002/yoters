@@ -44,6 +44,9 @@ export class QrController {
     @Param('tableId') tableId: string,
     @CurrentUser('id') actorId: string,
   ) {
+    if (!tableId || tableId === 'undefined') {
+      throw new BadRequestException('A valid tableId path parameter is required');
+    }
     return this.qrService.generateTableQrToken(restaurantId, tableId, 90, actorId);
   }
 
@@ -57,6 +60,9 @@ export class QrController {
     @Param('tableId') tableId: string,
     @CurrentUser('id') actorId: string,
   ) {
+    if (!tableId || tableId === 'undefined') {
+      throw new BadRequestException('A valid tableId path parameter is required');
+    }
     return this.qrService.revokeTableTokens(restaurantId, tableId, actorId);
   }
 

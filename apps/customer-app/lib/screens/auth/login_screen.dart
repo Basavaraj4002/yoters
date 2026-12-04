@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import '../../core/theme/app_theme.dart';
 import '../../state/app_state_scope.dart';
+import '../../widgets/app_theme_background.dart';
+import '../home/location_picker_screen.dart';
 import 'otp_verification_screen.dart';
 
 class LoginScreen extends StatefulWidget {
@@ -62,6 +64,13 @@ class _LoginScreenState extends State<LoginScreen>
         return Scaffold(
           appBar: AppBar(
             title: const Text('Account Login'),
+            actions: [
+              IconButton(
+                icon: const Icon(Icons.brightness_6_rounded),
+                tooltip: 'App Theme',
+                onPressed: () => showThemeModeSelectorSheet(context),
+              ),
+            ],
           ),
           body: SafeArea(
             child: SingleChildScrollView(
@@ -69,18 +78,40 @@ class _LoginScreenState extends State<LoginScreen>
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Text(
-                    'Welcome to Yoters',
-                    style: TextStyle(
-                      fontSize: 24,
-                      fontWeight: FontWeight.w800,
-                      color: AppColors.textPrimary,
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(20),
+                    decoration: BoxDecoration(
+                      gradient: const LinearGradient(
+                        begin: Alignment.topLeft,
+                        end: Alignment.bottomRight,
+                        colors: [AppColors.primary, AppColors.primaryDark],
+                      ),
+                      borderRadius: BorderRadius.circular(18),
                     ),
-                  ),
-                  const SizedBox(height: 6),
-                  const Text(
-                    'Login or create an account to place multi-restaurant orders',
-                    style: TextStyle(fontSize: 14, color: AppColors.textSecondary),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Text(
+                          'YOTERS',
+                          style: TextStyle(
+                            fontSize: 28,
+                            fontWeight: FontWeight.w900,
+                            color: Colors.white,
+                            letterSpacing: 1.2,
+                          ),
+                        ),
+                        const SizedBox(height: 6),
+                        Text(
+                          'Bengaluru’s favorite kitchens, delivered fresh or ready for dine-in.',
+                          style: TextStyle(
+                            fontSize: 13,
+                            color: Colors.white.withValues(alpha: 0.9),
+                            height: 1.35,
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
                   const SizedBox(height: 20),
 
@@ -361,78 +392,186 @@ class _LoginScreenState extends State<LoginScreen>
 
   Widget _buildProfileView(BuildContext context, dynamic auth) {
     final user = auth.currentUser;
+    final displayName = user?.displayName ?? 'Yoters Customer';
+    final initial =
+        displayName.isNotEmpty ? displayName[0].toUpperCase() : 'Y';
 
     return Scaffold(
+      backgroundColor: AppColors.background,
       appBar: AppBar(
-        title: const Text('My Profile'),
+        backgroundColor: AppColors.background,
+        title: const Text(''),
+        actions: [
+          IconButton(
+            icon: const Icon(Icons.brightness_6_rounded),
+            tooltip: 'App Theme',
+            onPressed: () => showThemeModeSelectorSheet(context),
+          ),
+        ],
       ),
-      body: Padding(
-        padding: const EdgeInsets.all(20),
-        child: Column(
-          children: [
-            Container(
-              width: 80,
-              height: 80,
-              decoration: const BoxDecoration(
-                color: AppColors.primaryLight,
-                shape: BoxShape.circle,
-              ),
-              child: const Icon(Icons.person, size: 48, color: AppColors.primary),
+      body: ListView(
+        padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
+        children: [
+          // Zomato Profile Header Card (Profile_Zomato.jpg)
+          Container(
+            padding: const EdgeInsets.all(18),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(18),
+              border: Border.all(color: AppColors.border),
             ),
-            const SizedBox(height: 12),
-            Text(
-              user?.displayName ?? 'Valued Customer',
-              style: const TextStyle(
-                fontSize: 20,
-                fontWeight: FontWeight.w700,
-                color: AppColors.textPrimary,
-              ),
+            child: Row(
+              children: [
+                CircleAvatar(
+                  radius: 30,
+                  backgroundColor: const Color(0xFFDCE7FE),
+                  child: Text(
+                    initial,
+                    style: const TextStyle(
+                      fontSize: 26,
+                      fontWeight: FontWeight.w800,
+                      color: Color(0xFF1D4ED8),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 16),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        displayName,
+                        style: const TextStyle(
+                          fontSize: 21,
+                          fontWeight: FontWeight.w800,
+                          color: AppColors.textPrimary,
+                        ),
+                      ),
+                      if (user?.email != null) ...[
+                        const SizedBox(height: 2),
+                        Text(
+                          user!.email!,
+                          style: const TextStyle(
+                            fontSize: 13,
+                            color: AppColors.textSecondary,
+                          ),
+                        ),
+                      ],
+                      if (user?.phone != null) ...[
+                        const SizedBox(height: 2),
+                        Text(
+                          user!.phone!,
+                          style: const TextStyle(
+                            fontSize: 12,
+                            color: AppColors.textMuted,
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+              ],
             ),
-            if (user?.email != null) ...[
-              const SizedBox(height: 4),
-              Text(
-                user!.email!,
-                style: const TextStyle(fontSize: 14, color: AppColors.textSecondary),
-              ),
-            ],
-            if (user?.phone != null) ...[
-              const SizedBox(height: 2),
-              Text(
-                user!.phone!,
-                style: const TextStyle(fontSize: 14, color: AppColors.textSecondary),
-              ),
-            ],
-            const SizedBox(height: 24),
-            const Divider(color: AppColors.divider),
-            ListTile(
-              leading: const Icon(Icons.receipt_long_outlined,
-                  color: AppColors.primary),
-              title: const Text('My Orders'),
-              trailing: const Icon(Icons.chevron_right),
-              onTap: () => Navigator.pushNamed(context, '/orders'),
+          ),
+          const SizedBox(height: 16),
+
+          // Food delivery section card with red left accent bar
+          Container(
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(18),
+              border: Border.all(color: AppColors.border),
             ),
-            ListTile(
-              leading: const Icon(Icons.location_on_outlined,
-                  color: AppColors.primary),
-              title: const Text('Saved Addresses'),
-              subtitle: Text('${auth.addresses.length} saved'),
-              trailing: const Icon(Icons.chevron_right),
-              onTap: () {},
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(0, 14, 16, 8),
+                  child: Row(
+                    children: [
+                      Container(
+                        width: 4,
+                        height: 20,
+                        decoration: const BoxDecoration(
+                          color: AppColors.primary,
+                          borderRadius: BorderRadius.horizontal(
+                            right: Radius.circular(4),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      const Text(
+                        'Food delivery',
+                        style: TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.w800,
+                          color: AppColors.textPrimary,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                ListTile(
+                  leading: const Icon(
+                    Icons.receipt_long_outlined,
+                    color: AppColors.textSecondary,
+                  ),
+                  title: const Text(
+                    'Your orders',
+                    style: TextStyle(fontWeight: FontWeight.w600, fontSize: 15),
+                  ),
+                  trailing: const Icon(
+                    Icons.chevron_right_rounded,
+                    color: AppColors.textMuted,
+                  ),
+                  onTap: () => Navigator.pushNamed(context, '/orders'),
+                ),
+                const Divider(height: 1, indent: 52, color: AppColors.divider),
+                ListTile(
+                  leading: const Icon(
+                    Icons.location_on_outlined,
+                    color: AppColors.textSecondary,
+                  ),
+                  title: const Text(
+                    'Address book',
+                    style: TextStyle(fontWeight: FontWeight.w600, fontSize: 15),
+                  ),
+                  subtitle: Text(
+                    '${auth.addresses.length} saved',
+                    style: const TextStyle(fontSize: 12),
+                  ),
+                  trailing: const Icon(
+                    Icons.chevron_right_rounded,
+                    color: AppColors.textMuted,
+                  ),
+                  onTap: () => Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) => const LocationPickerScreen(),
+                    ),
+                  ),
+                ),
+              ],
             ),
-            const Spacer(),
-            OutlinedButton.icon(
-              onPressed: () async {
-                await auth.logout();
-                if (context.mounted) Navigator.pop(context);
-              },
-              icon: const Icon(Icons.logout, color: AppColors.error),
-              label: const Text('Sign Out', style: TextStyle(color: AppColors.error)),
-              style: OutlinedButton.styleFrom(
-                side: const BorderSide(color: AppColors.error),
-              ),
+          ),
+          const SizedBox(height: 24),
+
+          OutlinedButton.icon(
+            onPressed: () async {
+              await auth.logout();
+              if (context.mounted) Navigator.pop(context);
+            },
+            icon: const Icon(Icons.logout_rounded, color: AppColors.error),
+            label: const Text(
+              'Sign Out',
+              style: TextStyle(color: AppColors.error),
             ),
-          ],
-        ),
+            style: OutlinedButton.styleFrom(
+              backgroundColor: Colors.white,
+              side: const BorderSide(color: AppColors.error),
+            ),
+          ),
+        ],
       ),
     );
   }

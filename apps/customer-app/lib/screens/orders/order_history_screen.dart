@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../../core/theme/app_theme.dart';
 import '../../models/order_model.dart';
 import '../../state/app_state_scope.dart';
+import '../../widgets/loading_skeleton.dart';
 import 'order_tracking_screen.dart';
 
 class OrderHistoryScreen extends StatefulWidget {
@@ -62,9 +63,7 @@ class _OrderHistoryScreenState extends State<OrderHistoryScreen>
           body: RefreshIndicator(
             onRefresh: () => ordersProvider.fetchMyOrders(),
             child: ordersProvider.isLoading && ordersProvider.orders.isEmpty
-                ? const Center(
-                    child: CircularProgressIndicator(color: AppColors.primary),
-                  )
+                ? const OrdersSkeletonList()
                 : TabBarView(
                     controller: _tabController,
                     children: [

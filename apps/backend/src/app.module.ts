@@ -20,6 +20,7 @@ import { LedgerModule } from './modules/ledger/ledger.module';
 import { SettlementsModule } from './modules/settlements/settlements.module';
 import { QrModule } from './modules/qr/qr.module';
 import { NotificationsModule } from './modules/notifications/notifications.module';
+import { CmsModule } from './modules/cms/cms.module';
 
 @Module({
   imports: [
@@ -48,6 +49,7 @@ import { NotificationsModule } from './modules/notifications/notifications.modul
     SettlementsModule,
     QrModule,
     NotificationsModule,
+    CmsModule,
     HealthModule,
   ],
 })

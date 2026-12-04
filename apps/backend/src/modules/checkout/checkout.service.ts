@@ -106,6 +106,66 @@ export class CheckoutService {
     };
   }
 
+  async validateCoupon(
+    code: string,
+    subtotalPaise: number,
+    deliveryFeePaise = 0,
+  ) {
+    const cleanCode = (code || '').trim();
+    if (!cleanCode) {
+      throw new BadRequestException('Coupon code is required');
+    }
+
+    const now = new Date();
+    const promo = await this.prisma.promotion.findFirst({
+      where: {
+        code: { equals: cleanCode, mode: 'insensitive' },
+        status: 'ACTIVE',
+        isPublished: true,
+      },
+    });
+
+    if (!promo) {
+      throw new BadRequestException(`Coupon "${cleanCode.toUpperCase()}" is invalid or inactive`);
+    }
+    if (promo.validFrom > now || promo.validUntil < now) {
+      throw new BadRequestException(`Coupon "${promo.code}" has expired or is not active yet`);
+    }
+    if (promo.usageCount >= promo.maxUsage) {
+      throw new BadRequestException(`Coupon "${promo.code}" has reached its usage limit`);
+    }
+
+    const minOrderPaise = promo.minOrderValue ? Math.round(promo.minOrderValue * 100) : 0;
+    if (minOrderPaise > 0 && subtotalPaise < minOrderPaise) {
+      throw new BadRequestException(
+        `Minimum order of ₹${Math.round(promo.minOrderValue!)} required for "${promo.code}"`,
+      );
+    }
+
+    let discountPaise = 0;
+    if (promo.type === 'PERCENTAGE') {
+      discountPaise = Math.round((subtotalPaise * promo.discountValue) / 100);
+      if (promo.maxDiscount && promo.maxDiscount > 0) {
+        discountPaise = Math.min(discountPaise, Math.round(promo.maxDiscount * 100));
+      }
+    } else if (promo.type === 'FIXED') {
+      discountPaise = Math.round(promo.discountValue * 100);
+    } else if (promo.type === 'FREE_DELIVERY') {
+      discountPaise = deliveryFeePaise;
+    }
+
+    discountPaise = Math.max(0, Math.min(discountPaise, subtotalPaise + deliveryFeePaise));
+
+    return {
+      valid: true,
+      promotionId: promo.id,
+      code: promo.code,
+      title: promo.title || promo.code,
+      discountLabel: promo.discount,
+      discountPaise,
+    };
+  }
+
   async createCheckout(
     userId: string,
     dto: CreateCheckoutDto,
@@ -319,6 +379,25 @@ export class CheckoutService {
       });
     }
 
+    let appliedPromotionId: string | null = null;
+    let discountPaise = 0;
+    if (dto.couponCode && dto.couponCode.trim().length > 0) {
+      const couponRes = await this.validateCoupon(
+        dto.couponCode,
+        grandSubtotalPaise,
+        grandDeliveryFeePaise,
+      );
+      appliedPromotionId = couponRes.promotionId;
+      discountPaise = Math.min(couponRes.discountPaise, grandTotalAmountPaise);
+      grandTotalAmountPaise = Math.max(0, grandTotalAmountPaise - discountPaise);
+      if (preparedChildOrders.length > 0 && discountPaise > 0) {
+        preparedChildOrders[0].totalAmountPaise = Math.max(
+          0,
+          preparedChildOrders[0].totalAmountPaise - discountPaise,
+        );
+      }
+    }
+
     const checkoutCode = this.generateCode('YOT');
 
     // 3. Execute ACID database transaction creating checkout, orders, items, and pending payment
@@ -343,6 +422,13 @@ export class CheckoutService {
             totalDeliveryFeePaise: grandDeliveryFeePaise,
           },
         });
+
+        if (appliedPromotionId) {
+          await tx.promotion.update({
+            where: { id: appliedPromotionId },
+            data: { usageCount: { increment: 1 } },
+          });
+        }
 
         // Insert immutable checkout_items snapshots linking items directly to checkout receipt
         for (const prep of preparedChildOrders) {

@@ -36,7 +36,7 @@ export class AuthController {
   constructor(private readonly authService: AuthService) {}
 
   @Public()
-  @Post('otp/send')
+  @Post(['otp/send', 'phone/send-otp', 'customer/phone/send-otp'])
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Send 6-digit OTP to mobile phone (India +91)' })
   @ApiResponse({ status: 200, description: 'OTP dispatched successfully' })
@@ -45,7 +45,7 @@ export class AuthController {
   }
 
   @Public()
-  @Post('otp/verify')
+  @Post(['otp/verify', 'phone/verify-otp', 'customer/phone/verify-otp'])
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Verify OTP and issue customer session' })
   @ApiResponse({ status: 200, description: 'Authenticated successfully' })
@@ -63,7 +63,7 @@ export class AuthController {
   }
 
   @Public()
-  @Post('register-email')
+  @Post(['register-email', 'email/register', 'customer/email/register'])
   @HttpCode(HttpStatus.CREATED)
   @ApiOperation({ summary: 'Register with email and password' })
   @ApiResponse({ status: 201, description: 'Account created; verification token sent' })
@@ -72,7 +72,7 @@ export class AuthController {
   }
 
   @Public()
-  @Post('login-email')
+  @Post(['login-email', 'email/login', 'customer/email/login'])
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Login with email and password' })
   @ApiResponse({ status: 200, description: 'Authenticated successfully' })
@@ -114,7 +114,7 @@ export class AuthController {
 
   @UseGuards(JwtAuthGuard)
   @ApiBearerAuth('access-token')
-  @Post('logout')
+  @Post(['logout', 'customer/logout'])
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Revoke active session and log out' })
   async logout(@CurrentUser('sessionId') sessionId: string, @CurrentUser('id') userId: string) {

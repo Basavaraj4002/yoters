@@ -1,21 +1,175 @@
-import { PrismaClient, UserRole, RestaurantStatus, DietaryType } from '@prisma/client';
+import 'dotenv/config';
+import * as bcrypt from 'bcryptjs';
+import { PrismaClient, UserRole, RestaurantStatus, DietaryType, RestaurantUserRole } from '@prisma/client';
+import { BENGALURU_RESTAURANTS, BENGALURU_CUSTOMERS, SeedRestaurant, getMenuItemImageFile } from './seed-data';
 
 const prisma = new PrismaClient();
+const APP_URL = (process.env.APP_URL || 'http://localhost:3000').replace(/\/$/, '');
+
+/**
+ * Seeds a restaurant along with its tables, menu categories, menu items, and owner account.
+ * Skips restaurant/menu creation if the slug already exists to keep seeding idempotent.
+ */
+async function seedRestaurantWithMenu(data: SeedRestaurant, defaultPasswordHash: string) {
+  let restaurant = await prisma.restaurant.findUnique({
+    where: { slug: data.slug },
+  });
+
+  if (!restaurant) {
+    restaurant = await prisma.restaurant.create({
+      data: {
+        name: data.name,
+        slug: data.slug,
+        legalName: data.legalName,
+        fssaiLicenseNumber: data.fssaiLicenseNumber,
+        gstin: data.gstin,
+        phone: data.phone,
+        email: data.email,
+        addressLine1: data.addressLine1,
+        city: 'Bengaluru',
+        state: 'Karnataka',
+        postalCode: data.postalCode,
+        latitude: data.latitude,
+        longitude: data.longitude,
+        status: RestaurantStatus.ACTIVE,
+        isActive: true,
+        isAcceptingOrders: true,
+        commissionRatePercentage: data.commissionRatePercentage,
+        maxDeliveryRadiusKm: data.maxDeliveryRadiusKm,
+        isDeliveryEnabled: true,
+        deliveryFeePaise: data.deliveryFeePaise,
+        tables: {
+          create: data.tables,
+        },
+      },
+    });
+  } else {
+    restaurant = await prisma.restaurant.update({
+      where: { id: restaurant.id },
+      data: {
+        addressLine1: data.addressLine1,
+        city: 'Bengaluru',
+        state: 'Karnataka',
+        postalCode: data.postalCode,
+        latitude: data.latitude,
+        longitude: data.longitude,
+        maxDeliveryRadiusKm: data.maxDeliveryRadiusKm,
+        isDeliveryEnabled: true,
+        deliveryFeePaise: data.deliveryFeePaise,
+      },
+    });
+  }
+
+  const existingCategoryCount = await prisma.menuCategory.count({
+    where: { restaurantId: restaurant.id },
+  });
+
+  if (existingCategoryCount === 0) {
+
+    for (const catData of data.categories) {
+      const category = await prisma.menuCategory.create({
+        data: {
+          restaurantId: restaurant.id,
+          name: catData.name,
+          description: catData.description,
+          displayOrder: catData.displayOrder,
+          isActive: true,
+        },
+      });
+
+      await prisma.menuItem.createMany({
+        data: catData.items.map((item) => ({
+          restaurantId: restaurant!.id,
+          categoryId: category.id,
+          name: item.name,
+          description: item.description,
+          dietaryType: item.dietaryType,
+          basePricePaise: item.basePricePaise,
+          preparationTimeMinutes: item.preparationTimeMinutes,
+          isAvailable: true,
+          isActive: true,
+        })),
+      });
+    }
+  }
+
+  // Ensure every menu item for this restaurant has a primary image
+  const existingItems = await prisma.menuItem.findMany({
+    where: { restaurantId: restaurant.id },
+    include: { images: true },
+  });
+
+  for (const item of existingItems) {
+    if (item.images.length === 0) {
+      const imageFile = getMenuItemImageFile(item.name);
+      await prisma.menuItemImage.create({
+        data: {
+          menuItemId: item.id,
+          imageUrl: `${APP_URL}/uploads/menu-items/${imageFile}`,
+          displayOrder: 0,
+        },
+      });
+    }
+  }
+
+  const ownerUser = await prisma.user.upsert({
+    where: { email: data.owner.email },
+    update: {
+      passwordHash: defaultPasswordHash,
+      role: UserRole.RESTAURANT_OWNER,
+    },
+    create: {
+      email: data.owner.email,
+      phone: data.owner.phone,
+      role: UserRole.RESTAURANT_OWNER,
+      phoneVerified: true,
+      emailVerified: true,
+      passwordHash: defaultPasswordHash,
+      profile: {
+        create: {
+          firstName: data.owner.firstName,
+          lastName: data.owner.lastName,
+        },
+      },
+    },
+  });
+
+  await prisma.restaurantUser.upsert({
+    where: {
+      restaurantId_userId: {
+        restaurantId: restaurant.id,
+        userId: ownerUser.id,
+      },
+    },
+    update: { role: RestaurantUserRole.OWNER },
+    create: {
+      restaurantId: restaurant.id,
+      userId: ownerUser.id,
+      role: RestaurantUserRole.OWNER,
+    },
+  });
+
+  return restaurant;
+}
 
 async function main() {
   console.log('Seeding initial YOTERS database records...');
+  const defaultPasswordHash = await bcrypt.hash('Password123', 10);
 
   // 1. Seed Admin User
   const adminUser = await prisma.user.upsert({
     where: { email: 'admin@yoters.com' },
-    update: {},
+    update: {
+      passwordHash: defaultPasswordHash,
+      role: UserRole.ADMIN,
+    },
     create: {
       email: 'admin@yoters.com',
       phone: '+919999900000',
       role: UserRole.ADMIN,
       phoneVerified: true,
       emailVerified: true,
-      passwordHash: '$2a$12$e8YxYn33l2U3K/g7D7y8q.mZ6d3n9Z1k.mQ8m5kQ3mZ6d3n9Z1k.m',
+      passwordHash: defaultPasswordHash,
       profile: {
         create: {
           firstName: 'Yoters',
@@ -29,13 +183,16 @@ async function main() {
   // 2. Seed Customer User
   const customerUser = await prisma.user.upsert({
     where: { phone: '+919876543210' },
-    update: {},
+    update: {
+      passwordHash: defaultPasswordHash,
+    },
     create: {
       phone: '+919876543210',
       email: 'customer.blr@yoters.com',
       role: UserRole.CUSTOMER,
       phoneVerified: true,
       emailVerified: true,
+      passwordHash: defaultPasswordHash,
       profile: {
         create: {
           firstName: 'Rahul',
@@ -45,6 +202,28 @@ async function main() {
     },
   });
   console.log(`Customer user created: ${customerUser.phone}`);
+
+  for (const cust of BENGALURU_CUSTOMERS) {
+    await prisma.user.upsert({
+      where: { phone: cust.phone },
+      update: { passwordHash: defaultPasswordHash },
+      create: {
+        phone: cust.phone,
+        email: cust.email,
+        role: UserRole.CUSTOMER,
+        phoneVerified: true,
+        emailVerified: true,
+        passwordHash: defaultPasswordHash,
+        profile: {
+          create: {
+            firstName: cust.firstName,
+            lastName: cust.lastName,
+          },
+        },
+      },
+    });
+    console.log(`Customer user created: ${cust.email}`);
+  }
 
   // 3. Seed Restaurant A: Namma Bengaluru Tiffin Room (Indiranagar)
   let restaurantA = await prisma.restaurant.findUnique({
@@ -138,6 +317,45 @@ async function main() {
   }
   console.log(`Restaurant A created: ${restaurantA.name}`);
 
+  // Seed Restaurant Owner for Restaurant A
+  const ownerUserA = await prisma.user.upsert({
+    where: { email: 'owner@nbtiffins.com' },
+    update: {
+      passwordHash: defaultPasswordHash,
+      role: UserRole.RESTAURANT_OWNER,
+    },
+    create: {
+      email: 'owner@nbtiffins.com',
+      phone: '+918025251234',
+      role: UserRole.RESTAURANT_OWNER,
+      phoneVerified: true,
+      emailVerified: true,
+      passwordHash: defaultPasswordHash,
+      profile: {
+        create: {
+          firstName: 'Suresh',
+          lastName: 'Prabhu',
+        },
+      },
+    },
+  });
+
+  await prisma.restaurantUser.upsert({
+    where: {
+      restaurantId_userId: {
+        restaurantId: restaurantA.id,
+        userId: ownerUserA.id,
+      },
+    },
+    update: { role: RestaurantUserRole.OWNER },
+    create: {
+      restaurantId: restaurantA.id,
+      userId: ownerUserA.id,
+      role: RestaurantUserRole.OWNER,
+    },
+  });
+  console.log(`Restaurant Owner A created: ${ownerUserA.email}`);
+
   // 4. Seed Restaurant B: Bengaluru Coastal Kitchen (Koramangala)
   let restaurantB = await prisma.restaurant.findUnique({
     where: { slug: 'bengaluru-coastal-kitchen' },
@@ -207,6 +425,12 @@ async function main() {
     });
   }
   console.log(`Restaurant B created: ${restaurantB.name}`);
+
+  // 4b. Seed 10 Real Bengaluru Restaurants with Menus
+  for (const restaurantData of BENGALURU_RESTAURANTS) {
+    const seeded = await seedRestaurantWithMenu(restaurantData, defaultPasswordHash);
+    console.log(`Seeded Bengaluru restaurant: ${seeded.name}`);
+  }
 
   // 5. Seed Platform Configurations
   await prisma.platformConfiguration.upsert({

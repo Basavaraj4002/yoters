@@ -1,5 +1,5 @@
-import { ApiProperty } from '@nestjs/swagger';
-import { IsNotEmpty, IsString, Matches, Length, IsNumberString } from 'class-validator';
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { IsNotEmpty, IsString, Matches, Length, IsNumberString, IsOptional } from 'class-validator';
 
 export class SendPhoneOtpDto {
   @ApiProperty({ example: '+919876543210', description: 'Customer phone number in E.164 +91 format' })
@@ -20,11 +20,18 @@ export class VerifyPhoneOtpDto {
   })
   phone: string;
 
-  @ApiProperty({ example: '123456', description: '6-digit OTP' })
-  @IsNotEmpty()
+  @ApiPropertyOptional({ example: '123456', description: '6-digit OTP' })
+  @IsOptional()
   @IsString()
   @Length(6, 6)
   @IsNumberString()
-  otp: string;
+  otp?: string;
+
+  @ApiPropertyOptional({ example: '123456', description: '6-digit OTP alias' })
+  @IsOptional()
+  @IsString()
+  @Length(6, 6)
+  @IsNumberString()
+  code?: string;
 }
 

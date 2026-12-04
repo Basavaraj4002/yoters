@@ -6,6 +6,7 @@ import 'package:youters/state/discovery_provider.dart';
 import 'package:youters/state/cart_provider.dart';
 import 'package:youters/state/checkout_provider.dart';
 import 'package:youters/state/orders_provider.dart';
+import 'package:youters/state/theme_provider.dart';
 import 'package:youters/state/app_state_scope.dart';
 import 'package:youters/screens/home/discovery_screen.dart';
 import 'package:youters/screens/home/restaurant_detail_screen.dart';
@@ -20,6 +21,7 @@ import 'package:youters/models/cart_model.dart';
 import 'package:youters/models/order_model.dart';
 
 void main() {
+  ThemeProvider.suppressFirstLaunchPromptForTests = true;
   final sampleRestaurants = [
     RestaurantModel(
       id: 'rest-1',

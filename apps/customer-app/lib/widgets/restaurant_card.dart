@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
+import '../core/config/env_config.dart';
 import '../core/theme/app_theme.dart';
+import '../models/menu_model.dart';
 import '../models/restaurant_model.dart';
+import 'dietary_badge.dart';
 
 class RestaurantCard extends StatelessWidget {
   final RestaurantModel restaurant;
@@ -14,106 +17,293 @@ class RestaurantCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Card(
+    final c = AppColors.of(context);
+    final primary = Theme.of(context).colorScheme.primary;
+    final secondary = Theme.of(context).colorScheme.secondary;
+    final resolvedBannerUrl = EnvConfig.resolveImageUrl(
+      restaurant.featuredItem?.imageUrl ?? restaurant.bannerUrl,
+    );
+    final featured = restaurant.featuredItem;
+
+    return Container(
+      decoration: BoxDecoration(
+        color: c.surface,
+        borderRadius: BorderRadius.circular(20),
+        border: c.isDark ? Border.all(color: c.border, width: 0.8) : null,
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: c.isDark ? 0.35 : 0.06),
+            blurRadius: 16,
+            offset: const Offset(0, 4),
+          ),
+        ],
+      ),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: onTap,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            // Banner or header placeholder
-            Container(
-              height: 140,
-              width: double.infinity,
-              decoration: BoxDecoration(
-                color: Colors.grey.shade100,
-                image: restaurant.bannerUrl != null
-                    ? DecorationImage(
-                        image: NetworkImage(restaurant.bannerUrl!),
-                        fit: BoxFit.cover,
-                      )
-                    : null,
-              ),
-              child: restaurant.bannerUrl == null
-                  ? Center(
-                      child: Icon(
-                        Icons.restaurant_rounded,
-                        size: 48,
-                        color: Colors.grey.shade400,
+            // Zomato Hero Photo with Featured Dish Pill & Bookmark
+            Stack(
+              children: [
+                Container(
+                  height: 196,
+                  width: double.infinity,
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                      colors: restaurant.isOpen
+                          ? [
+                              primary.withValues(alpha: 0.08),
+                              primary.withValues(alpha: 0.16),
+                            ]
+                          : [Colors.grey.shade200, Colors.grey.shade300],
+                    ),
+                    image: resolvedBannerUrl != null
+                        ? DecorationImage(
+                            image: NetworkImage(resolvedBannerUrl),
+                            fit: BoxFit.cover,
+                            onError: (_, __) {},
+                          )
+                        : null,
+                  ),
+                  child: resolvedBannerUrl == null
+                      ? Center(
+                          child: Icon(
+                            Icons.restaurant_menu_rounded,
+                            size: 46,
+                            color: restaurant.isOpen
+                                ? primary
+                                : Colors.grey.shade500,
+                          ),
+                        )
+                      : null,
+                ),
+                // Subtle top gradient for legibility
+                if (resolvedBannerUrl != null)
+                  Positioned.fill(
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        gradient: LinearGradient(
+                          begin: Alignment.topCenter,
+                          end: Alignment.center,
+                          colors: [
+                            Colors.black.withValues(alpha: 0.42),
+                            Colors.transparent,
+                          ],
+                        ),
                       ),
-                    )
-                  : null,
+                    ),
+                  ),
+                // Top-left Zomato featured dish + price pill
+                if (featured != null)
+                  Positioned(
+                    top: 12,
+                    left: 12,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 5,
+                      ),
+                      decoration: BoxDecoration(
+                        color: Colors.black.withValues(alpha: 0.65),
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          DietaryBadge(
+                            type: DietaryType.fromString(featured.dietaryType),
+                            size: 13,
+                          ),
+                          const SizedBox(width: 6),
+                          ConstrainedBox(
+                            constraints: const BoxConstraints(maxWidth: 190),
+                            child: Text(
+                              '${featured.name} · ${featured.formattedPrice}',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                color: Colors.white,
+                                fontSize: 12,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  )
+                else if (!restaurant.isOpen)
+                  Positioned(
+                    top: 12,
+                    left: 12,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 5,
+                      ),
+                      decoration: BoxDecoration(
+                        color: Colors.black.withValues(alpha: 0.72),
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: const Text(
+                        'CURRENTLY CLOSED',
+                        style: TextStyle(
+                          color: Colors.white,
+                          fontSize: 11,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                  ),
+                // Top-right bookmark icon
+                Positioned(
+                  top: 10,
+                  right: 12,
+                  child: Container(
+                    padding: const EdgeInsets.all(6),
+                    decoration: BoxDecoration(
+                      color: Colors.black.withValues(alpha: 0.35),
+                      shape: BoxShape.circle,
+                    ),
+                    child: const Icon(
+                      Icons.bookmark_border_rounded,
+                      color: Colors.white,
+                      size: 20,
+                    ),
+                  ),
+                ),
+              ],
             ),
+
+            // Card Details (Zomato Screenshot_20261029-121952_Zomato.jpg)
             Padding(
-              padding: const EdgeInsets.all(14),
+              padding: const EdgeInsets.fromLTRB(14, 12, 14, 14),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Row(
+                    crossAxisAlignment: CrossAxisAlignment.center,
                     children: [
                       Expanded(
                         child: Text(
                           restaurant.name,
-                          style: const TextStyle(
-                            fontSize: 17,
-                            fontWeight: FontWeight.w700,
-                            color: AppColors.textPrimary,
+                          style: TextStyle(
+                            fontSize: 19,
+                            fontWeight: FontWeight.w800,
+                            color: c.textPrimary,
+                            letterSpacing: -0.3,
                           ),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                         ),
                       ),
+                      const SizedBox(width: 8),
                       Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                        decoration: BoxDecoration(
-                          color: restaurant.isOpen
-                              ? AppColors.primaryLight
-                              : Colors.grey.shade200,
-                          borderRadius: BorderRadius.circular(6),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 7,
+                          vertical: 3,
                         ),
-                        child: Text(
-                          restaurant.isOpen ? 'OPEN' : 'CLOSED',
-                          style: TextStyle(
-                            fontSize: 11,
-                            fontWeight: FontWeight.w700,
-                            color: restaurant.isOpen
-                                ? AppColors.primary
-                                : Colors.grey.shade600,
-                          ),
+                        decoration: BoxDecoration(
+                          color: secondary,
+                          borderRadius: BorderRadius.circular(7),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            if (restaurant.rating != null) ...[
+                              const Icon(
+                                Icons.star_rounded,
+                                size: 13,
+                                color: Colors.white,
+                              ),
+                              const SizedBox(width: 2),
+                              Text(
+                                restaurant.rating!.toStringAsFixed(1),
+                                style: const TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w800,
+                                  color: Colors.white,
+                                ),
+                              ),
+                            ] else
+                              const Text(
+                                'NEW',
+                                style: TextStyle(
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w800,
+                                  color: Colors.white,
+                                ),
+                              ),
+                          ],
                         ),
                       ),
                     ],
                   ),
-                  const SizedBox(height: 6),
-                  if (restaurant.cuisines.isNotEmpty) ...[
-                    Text(
-                      restaurant.cuisines.join(' • '),
-                      style: const TextStyle(
-                        fontSize: 13,
-                        color: AppColors.textSecondary,
-                        fontWeight: FontWeight.w500,
-                      ),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                    const SizedBox(height: 4),
-                  ],
+                  const SizedBox(height: 5),
                   Row(
                     children: [
-                      const Icon(Icons.location_on_outlined, size: 14, color: AppColors.textMuted),
-                      const SizedBox(width: 4),
-                      Expanded(
-                        child: Text(
-                          restaurant.displayAddress,
-                          style: const TextStyle(
-                            fontSize: 12,
-                            color: AppColors.textMuted,
-                          ),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
+                      const Icon(
+                        Icons.bolt_rounded,
+                        size: 16,
+                        color: AppColors.ratingGreen,
+                      ),
+                      const SizedBox(width: 3),
+                      Text(
+                        [
+                          if (restaurant.avgPrepMinutes != null)
+                            '${restaurant.avgPrepMinutes} mins',
+                          if (restaurant.distanceKm != null)
+                            '${restaurant.distanceKm!.toStringAsFixed(1)} km',
+                          if (restaurant.avgPrepMinutes == null &&
+                              restaurant.distanceKm == null)
+                            restaurant.isOpen ? 'Open now' : 'Closed',
+                        ].join(' | '),
+                        style: const TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w700,
+                          color: AppColors.ratingGreen,
                         ),
                       ),
+                      if (restaurant.isPureVeg) ...[
+                        const SizedBox(width: 8),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 6,
+                            vertical: 2,
+                          ),
+                          decoration: BoxDecoration(
+                            color: c.secondaryTint,
+                            borderRadius: BorderRadius.circular(4),
+                          ),
+                          child: const Text(
+                            'PURE VEG',
+                            style: TextStyle(
+                              fontSize: 10,
+                              fontWeight: FontWeight.w800,
+                              color: AppColors.ratingGreen,
+                            ),
+                          ),
+                        ),
+                      ],
                     ],
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    [
+                      if (restaurant.cuisines.isNotEmpty)
+                        restaurant.cuisines.join(', '),
+                      restaurant.displayAddress,
+                    ].join(' • '),
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: c.textSecondary,
+                    ),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
                   ),
                 ],
               ),
@@ -124,4 +314,3 @@ class RestaurantCard extends StatelessWidget {
     );
   }
 }
-

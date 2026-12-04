@@ -100,8 +100,12 @@ export class AuthService {
     dto: VerifyPhoneOtpDto,
     userAgent?: string,
     ipAddress?: string,
-  ): Promise<{ accessToken: string; refreshToken: string; user: any }> {
-    const { phone, otp } = dto;
+  ): Promise<{ accessToken: string; refreshToken: string; user: any; tokens?: any }> {
+    const { phone } = dto;
+    const otp = dto.otp || dto.code;
+    if (!otp) {
+      throw new UnauthorizedException('OTP code is required.');
+    }
     const candidateHash = this.hashToken(otp);
 
     const verification = await this.prisma.userVerification.findFirst({
@@ -188,12 +192,18 @@ export class AuthService {
 
     return {
       ...tokens,
+      tokens: {
+        accessToken: tokens.accessToken,
+        refreshToken: tokens.refreshToken,
+      },
       user: {
         id: user.id,
         phone: user.phone,
         email: user.email,
         role: user.role,
         profile: user.profile,
+        firstName: user.profile?.firstName,
+        lastName: user.profile?.lastName,
       },
     };
   }
@@ -202,7 +212,7 @@ export class AuthService {
   // EMAIL / PASSWORD WORKFLOWS
   // ----------------------------------------------------
 
-  async registerEmail(dto: RegisterEmailDto, ipAddress?: string): Promise<{ message: string; userId: string }> {
+  async registerEmail(dto: RegisterEmailDto, ipAddress?: string): Promise<any> {
     const { email, password, firstName, lastName } = dto;
     const normalizedEmail = email.toLowerCase().trim();
 
@@ -234,6 +244,7 @@ export class AuthService {
           create: {},
         },
       },
+      include: { profile: true },
     });
 
     // Send verification email
@@ -260,9 +271,25 @@ export class AuthService {
       ipAddress,
     });
 
+    const tokens = await this.generateUserSession(user.id, user.role, undefined, ipAddress);
+
     return {
       message: 'Registration successful. Please verify your email with the verification token.',
       userId: user.id,
+      ...tokens,
+      tokens: {
+        accessToken: tokens.accessToken,
+        refreshToken: tokens.refreshToken,
+      },
+      user: {
+        id: user.id,
+        phone: user.phone,
+        email: user.email,
+        role: user.role,
+        profile: user.profile,
+        firstName: user.profile?.firstName,
+        lastName: user.profile?.lastName,
+      },
     };
   }
 
@@ -270,7 +297,7 @@ export class AuthService {
     dto: LoginEmailDto,
     userAgent?: string,
     ipAddress?: string,
-  ): Promise<{ accessToken: string; refreshToken: string; user: any }> {
+  ): Promise<{ accessToken: string; refreshToken: string; user: any; tokens?: any }> {
     const { email, password } = dto;
     const normalizedEmail = email.toLowerCase().trim();
 
@@ -305,12 +332,18 @@ export class AuthService {
 
     return {
       ...tokens,
+      tokens: {
+        accessToken: tokens.accessToken,
+        refreshToken: tokens.refreshToken,
+      },
       user: {
         id: user.id,
         phone: user.phone,
         email: user.email,
         role: user.role,
         profile: user.profile,
+        firstName: user.profile?.firstName,
+        lastName: user.profile?.lastName,
       },
     };
   }
@@ -319,7 +352,7 @@ export class AuthService {
     dto: GoogleAuthDto,
     userAgent?: string,
     ipAddress?: string,
-  ): Promise<{ accessToken: string; refreshToken: string; user: any }> {
+  ): Promise<{ accessToken: string; refreshToken: string; user: any; tokens?: any }> {
     const payload = await this.googleVerifier.verifyIdToken(dto.idToken);
     const { email, givenName, familyName, picture } = payload;
     const normalizedEmail = email.toLowerCase().trim();
@@ -373,12 +406,18 @@ export class AuthService {
 
     return {
       ...tokens,
+      tokens: {
+        accessToken: tokens.accessToken,
+        refreshToken: tokens.refreshToken,
+      },
       user: {
         id: user.id,
         phone: user.phone,
         email: user.email,
         role: user.role,
         profile: user.profile,
+        firstName: user.profile?.firstName,
+        lastName: user.profile?.lastName,
       },
     };
   }
@@ -606,7 +645,11 @@ export class AuthService {
   }
 
   async verifyLinkPhone(userId: string, dto: VerifyLinkPhoneDto, ipAddress?: string): Promise<{ message: string }> {
-    const { phone, otp } = dto;
+    const { phone } = dto;
+    const otp = dto.otp;
+    if (!otp) {
+      throw new UnauthorizedException('OTP code is required.');
+    }
     const candidateHash = this.hashToken(otp);
 
     const verification = await this.prisma.userVerification.findFirst({

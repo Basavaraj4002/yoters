@@ -10,7 +10,12 @@ class CheckoutProvider extends ChangeNotifier {
   final ApiClient _apiClient;
   bool _isSubmitting = false;
   bool _isValidating = false;
+  bool _isApplyingCoupon = false;
   String? _errorMessage;
+  String? _couponError;
+  String? _appliedCouponCode;
+  String? _appliedCouponTitle;
+  int _discountPaise = 0;
   String _paymentMethod = 'ONLINE_RAZORPAY'; // Canonical: 'ONLINE_RAZORPAY' or 'CASH'
   CheckoutModel? _lastCreatedCheckout;
   CartValidationResult? _lastValidationResult;
@@ -20,10 +25,86 @@ class CheckoutProvider extends ChangeNotifier {
 
   bool get isSubmitting => _isSubmitting;
   bool get isValidating => _isValidating;
+  bool get isApplyingCoupon => _isApplyingCoupon;
   String? get errorMessage => _errorMessage;
+  String? get couponError => _couponError;
+  String? get appliedCouponCode => _appliedCouponCode;
+  String? get appliedCouponTitle => _appliedCouponTitle;
+  int get discountPaise => _discountPaise;
   String get paymentMethod => _paymentMethod;
   CheckoutModel? get lastCreatedCheckout => _lastCreatedCheckout;
   CartValidationResult? get lastValidationResult => _lastValidationResult;
+
+  String get formattedDiscount {
+    final rupees = _discountPaise / 100.0;
+    return rupees == rupees.roundToDouble()
+        ? '₹${rupees.toInt()}'
+        : '₹${rupees.toStringAsFixed(2)}';
+  }
+
+  int payableTotalPaise(CartProvider cart) {
+    final total = cart.totalAmountPaise - _discountPaise;
+    return total < 0 ? 0 : total;
+  }
+
+  String formattedPayableTotal(CartProvider cart) {
+    final rupees = payableTotalPaise(cart) / 100.0;
+    return rupees == rupees.roundToDouble()
+        ? '₹${rupees.toInt()}'
+        : '₹${rupees.toStringAsFixed(2)}';
+  }
+
+  Future<bool> applyCoupon(String code, CartProvider cart) async {
+    final clean = code.trim();
+    if (clean.isEmpty) {
+      _couponError = 'Please enter a coupon code';
+      notifyListeners();
+      return false;
+    }
+
+    _isApplyingCoupon = true;
+    _couponError = null;
+    notifyListeners();
+
+    try {
+      final response = await _apiClient.post(
+        'checkout/apply-coupon',
+        body: {
+          'code': clean,
+          'subtotalPaise': cart.totalAmountPaise,
+          'deliveryFeePaise': 0,
+        },
+      );
+
+      final dynamic data =
+          (response is Map<String, dynamic> && response['data'] is Map<String, dynamic>)
+              ? response['data']
+              : response;
+
+      if (data is Map<String, dynamic>) {
+        _appliedCouponCode = data['code'] as String? ?? clean.toUpperCase();
+        _appliedCouponTitle = data['title'] as String? ?? _appliedCouponCode;
+        _discountPaise = (data['discountPaise'] as num?)?.toInt() ?? 0;
+      }
+
+      _isApplyingCoupon = false;
+      notifyListeners();
+      return true;
+    } catch (e) {
+      _couponError = e is ApiException ? e.message : e.toString();
+      _isApplyingCoupon = false;
+      notifyListeners();
+      return false;
+    }
+  }
+
+  void removeCoupon() {
+    _appliedCouponCode = null;
+    _appliedCouponTitle = null;
+    _discountPaise = 0;
+    _couponError = null;
+    notifyListeners();
+  }
 
   void setPaymentMethod(String method) {
     // Transparently accept both legacy 'ONLINE' and canonical 'ONLINE_RAZORPAY'
@@ -103,7 +184,10 @@ class CheckoutProvider extends ChangeNotifier {
         body: body,
       );
 
-      final result = CartValidationResult.fromJson(response as Map<String, dynamic>);
+      final dynamic valMap = (response is Map<String, dynamic> && response['data'] is Map<String, dynamic>)
+          ? response['data']
+          : response;
+      final result = CartValidationResult.fromJson(valMap as Map<String, dynamic>);
       _lastValidationResult = result;
       _isValidating = false;
       notifyListeners();
@@ -188,8 +272,6 @@ class CheckoutProvider extends ChangeNotifier {
             'tableId': group.tableId,
           if (group.fulfilmentType == FulfilmentType.delivery && group.addressId != null)
             'addressId': group.addressId,
-          if (group.specialInstructions != null && group.specialInstructions!.isNotEmpty)
-            'specialInstructions': group.specialInstructions,
           'items': group.items.map((i) => {
             'menuItemId': i.menuItem.id,
             'quantity': i.quantity,
@@ -205,9 +287,9 @@ class CheckoutProvider extends ChangeNotifier {
         'idempotencyKey': idempotencyKey,
         'channel': 'CUSTOMER_MOBILE_APP',
         'paymentMethod': canonicalPaymentMethod,
-        'currency': 'INR',
+        if (_appliedCouponCode != null && _appliedCouponCode!.isNotEmpty)
+          'couponCode': _appliedCouponCode,
         'childOrders': childOrdersPayload,
-        // Deprecated legacy alias for backward compatibility with previous server versions
         'orders': childOrdersPayload,
       };
 
@@ -219,11 +301,18 @@ class CheckoutProvider extends ChangeNotifier {
         },
       );
 
-      final checkout = CheckoutModel.fromJson(response as Map<String, dynamic>);
+      final dynamic chkMap = (response is Map<String, dynamic> && response['data'] is Map<String, dynamic>)
+          ? response['data']
+          : response;
+      final checkout = CheckoutModel.fromJson(chkMap as Map<String, dynamic>);
       _lastCreatedCheckout = checkout;
 
-      // Clear the cart on successful checkout creation
+      // Clear the cart and coupon on successful checkout creation
       cart.clearCart();
+      _appliedCouponCode = null;
+      _appliedCouponTitle = null;
+      _discountPaise = 0;
+      _couponError = null;
 
       _isSubmitting = false;
       notifyListeners();

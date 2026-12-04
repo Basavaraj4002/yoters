@@ -5,9 +5,37 @@ import '../../models/restaurant_model.dart';
 import '../../state/app_state_scope.dart';
 import '../../widgets/dietary_badge.dart';
 import '../../widgets/quantity_selector.dart';
+import '../../widgets/loading_skeleton.dart';
+import '../../widgets/address_sheet.dart';
+import '../../widgets/app_theme_background.dart';
 
-class CartScreen extends StatelessWidget {
+class CartScreen extends StatefulWidget {
   const CartScreen({super.key});
+
+  @override
+  State<CartScreen> createState() => _CartScreenState();
+}
+
+class _CartScreenState extends State<CartScreen> {
+  final TextEditingController _couponController = TextEditingController();
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final scope = AppStateScope.of(context);
+      if (scope.auth.isAuthenticated) {
+        scope.auth.fetchAddresses();
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    _couponController.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -15,9 +43,10 @@ class CartScreen extends StatelessWidget {
     final cart = scope.cart;
     final auth = scope.auth;
     final discovery = scope.discovery;
+    final checkout = scope.checkout;
 
     return ListenableBuilder(
-      listenable: Listenable.merge([cart, auth, discovery]),
+      listenable: Listenable.merge([cart, auth, discovery, checkout]),
       builder: (context, _) {
         if (cart.isEmpty) {
           return Scaffold(
@@ -89,7 +118,8 @@ class CartScreen extends StatelessWidget {
               ),
             ],
           ),
-          body: ListView(
+          body: AppThemeBackground(
+            child: ListView(
             padding: const EdgeInsets.fromLTRB(16, 12, 16, 100),
             children: [
               if (cart.groups.length > 1)
@@ -124,6 +154,178 @@ class CartScreen extends StatelessWidget {
               ...cart.groups.map((group) {
                 return _buildRestaurantGroupCard(context, group, scope);
               }),
+
+              const SizedBox(height: 12),
+
+              // Apply Coupon Card
+              Card(
+                child: Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Row(
+                        children: [
+                          Icon(
+                            Icons.local_offer_rounded,
+                            size: 18,
+                            color: Color(0xFF2563EB),
+                          ),
+                          SizedBox(width: 8),
+                          Text(
+                            'Apply Coupon',
+                            style: TextStyle(
+                              fontSize: 16,
+                              fontWeight: FontWeight.w700,
+                              color: AppColors.textPrimary,
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 12),
+                      if (checkout.appliedCouponCode != null)
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 10,
+                          ),
+                          decoration: BoxDecoration(
+                            color: AppColors.secondaryLight,
+                            borderRadius: BorderRadius.circular(10),
+                            border: Border.all(
+                              color: AppColors.ratingGreen.withValues(alpha: 0.4),
+                            ),
+                          ),
+                          child: Row(
+                            children: [
+                              const Icon(
+                                Icons.check_circle_rounded,
+                                size: 18,
+                                color: AppColors.ratingGreen,
+                              ),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: Text(
+                                  'Saved ${checkout.formattedDiscount} with ${checkout.appliedCouponCode}',
+                                  style: const TextStyle(
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w700,
+                                    color: AppColors.ratingGreen,
+                                  ),
+                                ),
+                              ),
+                              TextButton(
+                                onPressed: () {
+                                  checkout.removeCoupon();
+                                  _couponController.clear();
+                                },
+                                child: const Text(
+                                  'Remove',
+                                  style: TextStyle(
+                                    color: AppColors.error,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        )
+                      else ...[
+                        Row(
+                          children: [
+                            Expanded(
+                              child: TextField(
+                                controller: _couponController,
+                                textCapitalization: TextCapitalization.characters,
+                                decoration: const InputDecoration(
+                                  hintText: 'Enter coupon code',
+                                  contentPadding: EdgeInsets.symmetric(
+                                    horizontal: 12,
+                                    vertical: 10,
+                                  ),
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 10),
+                            SizedBox(
+                              height: 46,
+                              child: ElevatedButton(
+                                onPressed: checkout.isApplyingCoupon
+                                    ? null
+                                    : () => checkout.applyCoupon(
+                                          _couponController.text,
+                                          cart,
+                                        ),
+                                style: ElevatedButton.styleFrom(
+                                  minimumSize: const Size(84, 46),
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 16,
+                                  ),
+                                ),
+                                child: checkout.isApplyingCoupon
+                                    ? const SizedBox(
+                                        width: 16,
+                                        height: 16,
+                                        child: CircularProgressIndicator(
+                                          strokeWidth: 2,
+                                          color: Colors.white,
+                                        ),
+                                      )
+                                    : const Text('Apply'),
+                              ),
+                            ),
+                          ],
+                        ),
+                        if (checkout.couponError != null) ...[
+                          const SizedBox(height: 8),
+                          Text(
+                            checkout.couponError!,
+                            style: const TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                              color: AppColors.error,
+                            ),
+                          ),
+                        ],
+                        if (discovery.promotions.isNotEmpty) ...[
+                          const SizedBox(height: 10),
+                          Wrap(
+                            spacing: 8,
+                            runSpacing: 6,
+                            children: discovery.promotions.map((promo) {
+                              final code = promo['code']?.toString() ?? '';
+                              final title = promo['title']?.toString() ?? code;
+                              if (code.isEmpty) return const SizedBox.shrink();
+                              return ActionChip(
+                                avatar: const Icon(
+                                  Icons.confirmation_number_outlined,
+                                  size: 14,
+                                  color: Color(0xFF2563EB),
+                                ),
+                                label: Text(
+                                  '$code • $title',
+                                  style: const TextStyle(
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                                backgroundColor: const Color(0xFFF0F6FF),
+                                side: const BorderSide(color: Color(0xFFBFDBFE)),
+                                onPressed: checkout.isApplyingCoupon
+                                    ? null
+                                    : () {
+                                        _couponController.text = code;
+                                        checkout.applyCoupon(code, cart);
+                                      },
+                              );
+                            }).toList(),
+                          ),
+                        ],
+                      ],
+                    ],
+                  ),
+                ),
+              ),
 
               const SizedBox(height: 12),
 
@@ -171,6 +373,30 @@ class CartScreen extends StatelessWidget {
                             ),
                           )),
                       const Divider(height: 20, color: AppColors.divider),
+                      if (checkout.discountPaise > 0) ...[
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            Text(
+                              'Coupon (${checkout.appliedCouponCode})',
+                              style: const TextStyle(
+                                fontSize: 13,
+                                fontWeight: FontWeight.w600,
+                                color: AppColors.ratingGreen,
+                              ),
+                            ),
+                            Text(
+                              '-${checkout.formattedDiscount}',
+                              style: const TextStyle(
+                                fontSize: 14,
+                                fontWeight: FontWeight.w700,
+                                color: AppColors.ratingGreen,
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 8),
+                      ],
                       Row(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
@@ -183,7 +409,7 @@ class CartScreen extends StatelessWidget {
                             ),
                           ),
                           Text(
-                            cart.formattedGrandTotal,
+                            checkout.formattedPayableTotal(cart),
                             style: const TextStyle(
                               fontSize: 18,
                               fontWeight: FontWeight.w800,
@@ -197,11 +423,12 @@ class CartScreen extends StatelessWidget {
                 ),
               ),
             ],
+            ),
           ),
           bottomSheet: Container(
             padding: const EdgeInsets.all(16),
             decoration: BoxDecoration(
-              color: Colors.white,
+              color: AppColors.of(context).surface,
               boxShadow: [
                 BoxShadow(
                   color: Colors.black.withOpacity(0.06),
@@ -227,7 +454,7 @@ class CartScreen extends StatelessWidget {
                           ),
                         ),
                         Text(
-                          cart.formattedGrandTotal,
+                          checkout.formattedPayableTotal(cart),
                           style: const TextStyle(
                             fontSize: 20,
                             fontWeight: FontWeight.w800,
@@ -449,45 +676,188 @@ class CartScreen extends StatelessWidget {
               ),
             ],
 
-            // Contextual Delivery Address Selector
+            // Contextual Delivery Address Selector (Production Card)
             if (group.fulfilmentType == FulfilmentType.delivery) ...[
-              const SizedBox(height: 10),
-              Container(
-                padding: const EdgeInsets.all(10),
-                decoration: BoxDecoration(
-                  color: Colors.grey.shade50,
-                  borderRadius: BorderRadius.circular(8),
-                  border: Border.all(color: AppColors.border),
-                ),
-                child: Row(
-                  children: [
-                    const Icon(Icons.home_outlined,
-                        size: 16, color: AppColors.primary),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        group.addressId != null
-                            ? 'Delivery Address Selected'
-                            : 'Select Delivery Address',
-                        style: TextStyle(
-                          fontSize: 13,
-                          fontWeight: group.addressId != null
-                              ? FontWeight.w600
-                              : FontWeight.normal,
-                          color: group.addressId != null
-                              ? AppColors.textPrimary
-                              : AppColors.textMuted,
-                        ),
+              const SizedBox(height: 12),
+              Builder(
+                builder: (_) {
+                  DeliveryAddress? selectedAddr;
+                  for (final a in auth.addresses) {
+                    if (a.id == group.addressId) {
+                      selectedAddr = a;
+                      break;
+                    }
+                  }
+                  if (selectedAddr == null && auth.addresses.isNotEmpty) {
+                    selectedAddr = auth.addresses.first;
+                    WidgetsBinding.instance.addPostFrameCallback((_) {
+                      if (mounted && group.addressId == null) {
+                        cart.setAddressId(group.restaurantId, selectedAddr!.id);
+                      }
+                    });
+                  }
+
+                  final hasAddr = selectedAddr != null;
+                  return Container(
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      color: hasAddr
+                          ? AppColors.of(context).surfaceElevated
+                          : (AppColors.of(context).isDark
+                              ? const Color(0xFF2D1E12)
+                              : const Color(0xFFFFF7ED)),
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(
+                        color: hasAddr
+                            ? AppColors.of(context).border
+                            : const Color(0xFFFED7AA),
                       ),
                     ),
-                    TextButton(
-                      onPressed: () {
-                        _showAddressPickerDialog(context, group, auth);
-                      },
-                      child: Text(group.addressId != null ? 'Change' : 'Choose'),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Container(
+                              padding: const EdgeInsets.all(7),
+                              decoration: BoxDecoration(
+                                color: AppColors.primary.withValues(alpha: 0.1),
+                                borderRadius: BorderRadius.circular(8),
+                              ),
+                              child: const Icon(
+                                Icons.delivery_dining_rounded,
+                                size: 18,
+                                color: AppColors.primary,
+                              ),
+                            ),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Row(
+                                    children: [
+                                      Text(
+                                        hasAddr
+                                            ? 'Deliver to ${selectedAddr.label}'
+                                            : 'Delivery Address Required',
+                                        style: const TextStyle(
+                                          fontSize: 13,
+                                          fontWeight: FontWeight.w700,
+                                          color: AppColors.textPrimary,
+                                        ),
+                                      ),
+                                      const SizedBox(width: 6),
+                                      Container(
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 6,
+                                          vertical: 2,
+                                        ),
+                                        decoration: BoxDecoration(
+                                          color: AppColors.secondaryLight,
+                                          borderRadius:
+                                              BorderRadius.circular(4),
+                                        ),
+                                        child: const Text(
+                                          '30–40 min',
+                                          style: TextStyle(
+                                            fontSize: 10,
+                                            fontWeight: FontWeight.w700,
+                                            color: AppColors.ratingGreen,
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                  const SizedBox(height: 3),
+                                  Text(
+                                    hasAddr
+                                        ? selectedAddr.formattedAddress
+                                        : 'Select or add a delivery address to continue.',
+                                    maxLines: 2,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(
+                                      fontSize: 12,
+                                      color: AppColors.textSecondary,
+                                      height: 1.3,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 10),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: OutlinedButton.icon(
+                                onPressed: () {
+                                  showAddressPickerSheet(
+                                    context,
+                                    selectedAddressId: group.addressId,
+                                    onSelect: (addr) {
+                                      cart.setAddressId(
+                                          group.restaurantId, addr.id);
+                                    },
+                                    onDeletedSelected: () {
+                                      cart.setAddressId(
+                                          group.restaurantId, '');
+                                    },
+                                  );
+                                },
+                                icon: Icon(
+                                  hasAddr
+                                      ? Icons.swap_horiz_rounded
+                                      : Icons.location_on_outlined,
+                                  size: 16,
+                                ),
+                                label: Text(
+                                  hasAddr ? 'Change Address' : 'Select Address',
+                                  style: const TextStyle(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                                style: OutlinedButton.styleFrom(
+                                  minimumSize: const Size(0, 36),
+                                  padding: const EdgeInsets.symmetric(
+                                      horizontal: 10),
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            OutlinedButton.icon(
+                              onPressed: () {
+                                showAddressFormSheet(
+                                  context,
+                                  onSaved: (addr) {
+                                    cart.setAddressId(
+                                        group.restaurantId, addr.id);
+                                  },
+                                );
+                              },
+                              icon: const Icon(Icons.add_rounded, size: 16),
+                              label: const Text(
+                                'Add New',
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                              style: OutlinedButton.styleFrom(
+                                minimumSize: const Size(0, 36),
+                                padding:
+                                    const EdgeInsets.symmetric(horizontal: 12),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
                     ),
-                  ],
-                ),
+                  );
+                },
               ),
             ],
           ],
@@ -509,10 +879,14 @@ class CartScreen extends StatelessWidget {
         child: Container(
           padding: const EdgeInsets.symmetric(vertical: 8),
           decoration: BoxDecoration(
-            color: isSelected ? AppColors.primaryLight : Colors.white,
+            color: isSelected
+                ? AppColors.of(context).primaryTint
+                : AppColors.of(context).surface,
             borderRadius: BorderRadius.circular(8),
             border: Border.all(
-              color: isSelected ? AppColors.primary : AppColors.border,
+              color: isSelected
+                  ? AppColors.primary
+                  : AppColors.of(context).border,
               width: isSelected ? 1.5 : 1,
             ),
           ),
@@ -558,10 +932,7 @@ class CartScreen extends StatelessWidget {
               future: discovery.fetchTablesForRestaurant(group.restaurantId),
               builder: (context, snapshot) {
                 if (snapshot.connectionState == ConnectionState.waiting) {
-                  return const SizedBox(
-                    height: 150,
-                    child: Center(child: CircularProgressIndicator()),
-                  );
+                  return const TableGridSkeleton();
                 }
 
                 final tables = snapshot.data ?? [];
@@ -613,169 +984,6 @@ class CartScreen extends StatelessWidget {
           ),
         );
       },
-    );
-  }
-
-  void _showAddressPickerDialog(
-    BuildContext context,
-    RestaurantCartGroup group,
-    dynamic auth,
-  ) {
-    showModalBottomSheet(
-      context: context,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
-      ),
-      builder: (ctx) {
-        return SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.all(16),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Text(
-                  'Select Delivery Address',
-                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
-                ),
-                const SizedBox(height: 12),
-                if (auth.addresses.isEmpty) ...[
-                  const Text('No saved addresses found.'),
-                  const SizedBox(height: 10),
-                  ElevatedButton.icon(
-                    onPressed: () {
-                      Navigator.pop(ctx);
-                      _showAddAddressDialog(context, group, auth);
-                    },
-                    icon: const Icon(Icons.add, size: 18),
-                    label: const Text('Add New Delivery Address'),
-                  ),
-                ] else ...[
-                  ...auth.addresses.map<Widget>((addr) => ListTile(
-                        leading: const Icon(Icons.location_on, color: AppColors.primary),
-                        title: Text(addr.label, style: const TextStyle(fontWeight: FontWeight.w600)),
-                        subtitle: Text(addr.formattedAddress),
-                        onTap: () {
-                          AppStateScope.of(context)
-                              .cart
-                              .setAddressId(group.restaurantId, addr.id);
-                          Navigator.pop(ctx);
-                        },
-                      )),
-                  const Divider(height: 16),
-                  TextButton.icon(
-                    onPressed: () {
-                      Navigator.pop(ctx);
-                      _showAddAddressDialog(context, group, auth);
-                    },
-                    icon: const Icon(Icons.add, size: 16),
-                    label: const Text('Add Another Address'),
-                  ),
-                ],
-              ],
-            ),
-          ),
-        );
-      },
-    );
-  }
-
-  void _showAddAddressDialog(
-    BuildContext context,
-    RestaurantCartGroup group,
-    dynamic auth,
-  ) {
-    final line1Controller = TextEditingController();
-    final landmarkController = TextEditingController();
-    final postalCodeController = TextEditingController();
-    String selectedLabel = 'Home';
-
-    showDialog(
-      context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (dialogCtx, setDialogState) => AlertDialog(
-          title: const Text('Add Delivery Address', style: TextStyle(fontWeight: FontWeight.w700)),
-          content: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                DropdownButtonFormField<String>(
-                  value: selectedLabel,
-                  decoration: const InputDecoration(labelText: 'Address Label'),
-                  items: const [
-                    DropdownMenuItem(value: 'Home', child: Text('Home')),
-                    DropdownMenuItem(value: 'Work', child: Text('Work')),
-                    DropdownMenuItem(value: 'Other', child: Text('Other')),
-                  ],
-                  onChanged: (val) {
-                    if (val != null) setDialogState(() => selectedLabel = val);
-                  },
-                ),
-                const SizedBox(height: 10),
-                TextField(
-                  controller: line1Controller,
-                  decoration: const InputDecoration(
-                    labelText: 'House / Flat / Street Name',
-                    hintText: 'e.g. 12, 4th Cross, 80 Feet Road',
-                  ),
-                ),
-                const SizedBox(height: 10),
-                TextField(
-                  controller: landmarkController,
-                  decoration: const InputDecoration(
-                    labelText: 'Landmark (Optional)',
-                    hintText: 'Near Metro Station',
-                  ),
-                ),
-                const SizedBox(height: 10),
-                TextField(
-                  controller: postalCodeController,
-                  keyboardType: TextInputType.number,
-                  maxLength: 6,
-                  decoration: const InputDecoration(
-                    labelText: 'PIN Code',
-                    hintText: '560038',
-                    counterText: '',
-                  ),
-                ),
-              ],
-            ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(ctx),
-              child: const Text('Cancel'),
-            ),
-            ElevatedButton(
-              onPressed: () async {
-                final line1 = line1Controller.text.trim();
-                final pin = postalCodeController.text.trim();
-                if (line1.isEmpty || pin.isEmpty) return;
-
-                Navigator.pop(ctx);
-                final newAddr = await auth.addAddress(
-                  label: selectedLabel,
-                  addressLine1: line1,
-                  landmark: landmarkController.text.trim().isNotEmpty
-                      ? landmarkController.text.trim()
-                      : null,
-                  city: 'Bengaluru',
-                  state: 'Karnataka',
-                  postalCode: pin,
-                  isDefault: true,
-                );
-
-                if (newAddr != null && context.mounted) {
-                  AppStateScope.of(context)
-                      .cart
-                      .setAddressId(group.restaurantId, newAddr.id);
-                }
-              },
-              child: const Text('Save Address'),
-            ),
-          ],
-        ),
-      ),
     );
   }
 }

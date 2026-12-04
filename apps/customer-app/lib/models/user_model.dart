@@ -28,14 +28,21 @@ class UserModel {
   }
 
   factory UserModel.fromJson(Map<String, dynamic> json) {
+    final userMap = json['user'] is Map<String, dynamic>
+        ? json['user'] as Map<String, dynamic>
+        : json;
+    final profile = userMap['profile'] is Map<String, dynamic>
+        ? userMap['profile'] as Map<String, dynamic>
+        : null;
+
     return UserModel(
-      id: json['id'] as String? ?? '',
-      phone: json['phone'] as String?,
-      email: json['email'] as String?,
-      firstName: json['firstName'] as String?,
-      lastName: json['lastName'] as String?,
-      role: json['role'] as String? ?? 'CUSTOMER',
-      isActive: json['isActive'] as bool? ?? true,
+      id: userMap['id'] as String? ?? '',
+      phone: userMap['phone'] as String?,
+      email: userMap['email'] as String?,
+      firstName: (userMap['firstName'] ?? profile?['firstName']) as String?,
+      lastName: (userMap['lastName'] ?? profile?['lastName']) as String?,
+      role: userMap['role'] as String? ?? 'CUSTOMER',
+      isActive: userMap['isActive'] as bool? ?? true,
     );
   }
 
@@ -62,9 +69,12 @@ class AuthTokens {
   });
 
   factory AuthTokens.fromJson(Map<String, dynamic> json) {
+    final tokensMap = json['tokens'] is Map<String, dynamic>
+        ? json['tokens'] as Map<String, dynamic>
+        : json;
     return AuthTokens(
-      accessToken: json['accessToken'] as String? ?? '',
-      refreshToken: json['refreshToken'] as String? ?? '',
+      accessToken: (tokensMap['accessToken'] ?? json['accessToken']) as String? ?? '',
+      refreshToken: (tokensMap['refreshToken'] ?? json['refreshToken']) as String? ?? '',
     );
   }
 }

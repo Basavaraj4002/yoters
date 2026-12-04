@@ -56,8 +56,19 @@ class AuthProvider extends ChangeNotifier {
         body: {'phone': phone, 'code': code},
       );
 
-      final tokens = AuthTokens.fromJson(response['tokens'] as Map<String, dynamic>);
-      final user = UserModel.fromJson(response['user'] as Map<String, dynamic>);
+      final Map<String, dynamic> data = (response is Map<String, dynamic>)
+          ? (response['data'] is Map<String, dynamic> ? response['data'] as Map<String, dynamic> : response)
+          : <String, dynamic>{};
+
+      final tokensMap = (data['tokens'] is Map<String, dynamic>)
+          ? data['tokens'] as Map<String, dynamic>
+          : data;
+      final tokens = AuthTokens.fromJson(tokensMap);
+
+      final userMap = (data['user'] is Map<String, dynamic>)
+          ? data['user'] as Map<String, dynamic>
+          : data;
+      final user = UserModel.fromJson(userMap);
 
       SessionStore.instance.saveSession(
         accessToken: tokens.accessToken,
@@ -89,8 +100,19 @@ class AuthProvider extends ChangeNotifier {
         body: {'email': email, 'password': password},
       );
 
-      final tokens = AuthTokens.fromJson(response['tokens'] as Map<String, dynamic>);
-      final user = UserModel.fromJson(response['user'] as Map<String, dynamic>);
+      final Map<String, dynamic> data = (response is Map<String, dynamic>)
+          ? (response['data'] is Map<String, dynamic> ? response['data'] as Map<String, dynamic> : response)
+          : <String, dynamic>{};
+
+      final tokensMap = (data['tokens'] is Map<String, dynamic>)
+          ? data['tokens'] as Map<String, dynamic>
+          : data;
+      final tokens = AuthTokens.fromJson(tokensMap);
+
+      final userMap = (data['user'] is Map<String, dynamic>)
+          ? data['user'] as Map<String, dynamic>
+          : data;
+      final user = UserModel.fromJson(userMap);
 
       SessionStore.instance.saveSession(
         accessToken: tokens.accessToken,
@@ -133,8 +155,19 @@ class AuthProvider extends ChangeNotifier {
 
       final response = await _apiClient.post('auth/customer/email/register', body: body);
 
-      final tokens = AuthTokens.fromJson(response['tokens'] as Map<String, dynamic>);
-      final user = UserModel.fromJson(response['user'] as Map<String, dynamic>);
+      final Map<String, dynamic> data = (response is Map<String, dynamic>)
+          ? (response['data'] is Map<String, dynamic> ? response['data'] as Map<String, dynamic> : response)
+          : <String, dynamic>{};
+
+      final tokensMap = (data['tokens'] is Map<String, dynamic>)
+          ? data['tokens'] as Map<String, dynamic>
+          : data;
+      final tokens = AuthTokens.fromJson(tokensMap);
+
+      final userMap = (data['user'] is Map<String, dynamic>)
+          ? data['user'] as Map<String, dynamic>
+          : data;
+      final user = UserModel.fromJson(userMap);
 
       SessionStore.instance.saveSession(
         accessToken: tokens.accessToken,
@@ -158,7 +191,10 @@ class AuthProvider extends ChangeNotifier {
     if (!isAuthenticated) return;
     try {
       final response = await _apiClient.get('users/me');
-      _currentUser = UserModel.fromJson(response as Map<String, dynamic>);
+      final Map<String, dynamic> userMap = (response is Map<String, dynamic>)
+          ? (response['data'] is Map<String, dynamic> ? response['data'] as Map<String, dynamic> : response)
+          : <String, dynamic>{};
+      _currentUser = UserModel.fromJson(userMap);
       SessionStore.instance.updateUser(_currentUser!);
       notifyListeners();
     } catch (_) {}
@@ -168,8 +204,11 @@ class AuthProvider extends ChangeNotifier {
     if (!isAuthenticated) return;
     try {
       final response = await _apiClient.get('users/me/addresses');
-      if (response is List) {
-        _addresses = response
+      final dynamic listData = (response is Map<String, dynamic> && response['data'] is List)
+          ? response['data']
+          : response;
+      if (listData is List) {
+        _addresses = listData
             .map((a) => DeliveryAddress.fromJson(a as Map<String, dynamic>))
             .toList();
         notifyListeners();
@@ -185,6 +224,8 @@ class AuthProvider extends ChangeNotifier {
     required String city,
     required String state,
     required String postalCode,
+    double? latitude,
+    double? longitude,
     bool isDefault = false,
   }) async {
     _isLoading = true;
@@ -200,11 +241,16 @@ class AuthProvider extends ChangeNotifier {
         'city': city,
         'state': state,
         'postalCode': postalCode,
+        if (latitude != null) 'latitude': latitude,
+        if (longitude != null) 'longitude': longitude,
         'isDefault': isDefault,
       });
 
-      final newAddr = DeliveryAddress.fromJson(response as Map<String, dynamic>);
-      _addresses.add(newAddr);
+      final Map<String, dynamic> addrMap = (response is Map<String, dynamic>)
+          ? (response['data'] is Map<String, dynamic> ? response['data'] as Map<String, dynamic> : response)
+          : <String, dynamic>{};
+      final newAddr = DeliveryAddress.fromJson(addrMap);
+      _addresses.insert(0, newAddr);
       _isLoading = false;
       notifyListeners();
       return newAddr;
@@ -213,6 +259,66 @@ class AuthProvider extends ChangeNotifier {
       _isLoading = false;
       notifyListeners();
       return null;
+    }
+  }
+
+  Future<DeliveryAddress?> updateAddress({
+    required String addressId,
+    required String label,
+    required String addressLine1,
+    String? addressLine2,
+    String? landmark,
+    required String city,
+    required String postalCode,
+    double? latitude,
+    double? longitude,
+  }) async {
+    _isLoading = true;
+    _errorMessage = null;
+    notifyListeners();
+
+    try {
+      final response = await _apiClient.patch('users/me/addresses/$addressId', body: {
+        'label': label,
+        'addressLine1': addressLine1,
+        'addressLine2': addressLine2,
+        'landmark': landmark,
+        'city': city,
+        'postalCode': postalCode,
+        if (latitude != null) 'latitude': latitude,
+        if (longitude != null) 'longitude': longitude,
+      });
+
+      final Map<String, dynamic> addrMap = (response is Map<String, dynamic>)
+          ? (response['data'] is Map<String, dynamic> ? response['data'] as Map<String, dynamic> : response)
+          : <String, dynamic>{};
+      final updated = DeliveryAddress.fromJson(addrMap);
+      final idx = _addresses.indexWhere((a) => a.id == addressId);
+      if (idx != -1) {
+        _addresses[idx] = updated;
+      }
+      _isLoading = false;
+      notifyListeners();
+      return updated;
+    } catch (e) {
+      _errorMessage = e is ApiException ? e.message : e.toString();
+      _isLoading = false;
+      notifyListeners();
+      return null;
+    }
+  }
+
+  Future<bool> deleteAddress(String addressId) async {
+    _errorMessage = null;
+    try {
+      await _apiClient.delete('users/me/addresses/$addressId');
+      _addresses.removeWhere((a) => a.id == addressId);
+      notifyListeners();
+      return true;
+    } catch (e) {
+      _errorMessage = e is ApiException ? e.message : e.toString();
+      notifyListeners();
+      return false;
     }
   }
 

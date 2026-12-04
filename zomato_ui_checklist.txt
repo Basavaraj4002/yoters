@@ -1,0 +1,89 @@
+YOTERS vs ZOMATO UI PARITY CHECKLIST
+Reference Folder: D:\Vorniity\youters\Zomato -20261129T204219Z-1-001\Zomato_
+Updated: 2026-11-30
+
+Legend:
+[x] = Implemented matching Zomato UI with real DB/API data
+[ ] = Not yet implemented (pending backend feature / future phase)
+
+======================================================================
+1. HOME / DISCOVERY SCREEN (Zomato.jpg, Screenshot_20261029-121952_Zomato.jpg)
+======================================================================
+[x] Top Location Header (red pin, bold area/city name + dropdown arrow, 1-line address)
+[x] Right header actions: Orders icon + circular initial Profile Avatar
+[x] Elevated Search Bar ("Search restaurant or dish", red search icon, clear button)
+[x] Dedicated VEG toggle switch next to the search bar
+[x] Horizontal Category Tabs ("All" with red bottom underline + real DB cuisines)
+[x] Filter Pills Row ("Filters" dropdown pill, "Near & Fast" bolt pill, "Open Now" pill)
+[x] Filters & Sorting bottom sheet (Sort by Nearest / Rating / Fastest Prep, Veg / Non-Veg / Open Now)
+[x] Live CMS Banners carousel (synced from Admin Dashboard CMS without app update)
+[x] Live CMS Promotions strip (synced from Admin Dashboard CMS)
+[x] Live CMS Featured Restaurants horizontal cards (synced from Admin Dashboard CMS)
+[x] Section header ("X RESTAURANTS DELIVERING NEAR YOU")
+[x] Zomato Hero Restaurant Cards:
+    - Rounded 20px hero photo
+    - Top-left dark translucent overlay pill with Veg/Non-Veg icon + featured dish & price
+    - Top-right bookmark icon
+    - Bold restaurant name + green rating pill (real DB rating or "NEW")
+    - Green bolt icon + prep time (mins) + live GPS distance (km)
+    - Cuisines & locality line
+[x] Floating pill-shaped Bottom Navigation Bar (Home, Orders, Cart with count, Account)
+[ ] Voice search microphone button (requires speech_to_text native integration)
+[ ] Gold / Zomato Money membership badges (no membership/wallet DB model yet)
+[ ] Multi-image swipeable carousel dots on each restaurant card (single hero image currently)
+[ ] Dedicated "Healthy" and "Dining" bottom tabs (currently unified with Dine-In in restaurant detail)
+
+======================================================================
+2. LOCATION PICKER SCREEN (Location_Zomato.jpg)
+======================================================================
+[x] "Select a location" header with down-arrow close button
+[x] Area/street search input
+[x] "Use current location" action using live GPS (Geolocator + Geocoding)
+[x] "Pin location on Map" interactive OpenStreetMap pin picker + reverse geocoding
+[x] "Map View" nearby restaurants map with radius circle & interactive restaurant pins
+[x] "Add Address" action
+[x] Discovery radius selector (5 km, 10 km, 15 km, 25 km)
+[x] Saved Addresses list from customer account
+[ ] Google Places autocomplete suggestions & "Nearby Locations" POI list (requires Google Places API key)
+[ ] "Import addresses from Blinkit" (Zomato-specific partner feature, N/A)
+[ ] Building/gate photo upload for delivery instructions
+
+======================================================================
+3. RESTAURANT MENU SCREEN (each restaurant_Zomato.jpg, Restaurant_menu_Zomato.jpg, Filtering&sorting_Zomato.jpg)
+======================================================================
+[x] Top AppBar with back button, expandable Search pill, and Cart badge
+[x] Restaurant header: bold name, distance + address, prep time, dine-in table count, green rating box
+[x] Filter pills row: "Filters" (Price low-to-high, Price high-to-low, Veg/Egg/Non-veg), plus quick Veg/Egg/Non-veg pills
+[x] Grouped menu categories with item counts ("Category (N)")
+[x] Zomato Dish Cards:
+    - DietaryBadge (Veg/Non-Veg/Egg/Vegan), prep time, bold dish name, price, description
+    - Square rounded dish photo (126x112) on the right
+    - Overlapping "ADD +" / "- qty +" button anchored at bottom-center of dish photo
+[x] Floating dark "Menu" FAB opening the Category Jump bottom sheet
+[x] Sticky floating red CartSummaryBar at bottom
+[ ] "Highly reordered" green progress bar (requires per-item order frequency analytics)
+[ ] Dish customization / add-on variants modal (e.g. Half/Full, extra toppings)
+[ ] "Group Order" / "Add to Collection" / "Report fraud" overflow menu actions
+
+======================================================================
+4. CART & CHECKOUT SCREENS (cart_Zomato.jpg, cart2_Zomato.jpg)
+======================================================================
+[x] Multi-restaurant grouped cart cards with Veg/Non-Veg badges and quantity steppers
+[x] Delivery / Dine-In / Takeaway fulfilment selector per restaurant
+[x] Address selector & Add Delivery Address dialog + Dine-In Table selector
+[x] Special instructions field per restaurant
+[x] Authoritative backend cart validation (price mismatch & sold-out item warnings)
+[x] Payment method selection (Online Razorpay synced with Admin Dashboard keys, or Cash)
+[x] Coupon code input, live CMS promo chips & authoritative discount calculation at checkout
+[ ] Zomato-style "Special prices unlocked" upsell carousel inside cart
+[ ] Native Razorpay SDK checkout sheet launch (keys are now configurable in Admin Dashboard; SDK integration pending)
+
+======================================================================
+5. ORDERS & PROFILE SCREENS (order_history_Zomato.jpg, Profile_Zomato.jpg)
+======================================================================
+[x] Profile header card with circular initial avatar, display name, email, and phone
+[x] Grouped white cards with red left vertical accent bar ("Food delivery" -> Your orders, Address book)
+[x] Active & Past Orders tabs with live order tracking screen & cancel option
+[ ] Search bar inside Your Orders + 1-tap "Reorder" button on past order cards
+[ ] "Edit profile" screen (edit_profile_Zomato.jpg)
+[ ] Dark mode / Appearance switcher & "Order on train" / "Your collections"

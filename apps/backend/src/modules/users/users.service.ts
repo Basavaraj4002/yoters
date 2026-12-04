@@ -141,5 +141,53 @@ export class UsersService {
       },
     });
   }
+
+  async updateUserAddress(
+    userId: string,
+    addressId: string,
+    data: {
+      label?: string;
+      addressLine1?: string;
+      addressLine2?: string;
+      landmark?: string;
+      city?: string;
+      postalCode?: string;
+      latitude?: number;
+      longitude?: number;
+    },
+  ) {
+    const existing = await this.prisma.address.findUnique({
+      where: { id: addressId },
+    });
+    if (!existing || existing.userId !== userId) {
+      throw new NotFoundException('Address not found');
+    }
+
+    return this.prisma.address.update({
+      where: { id: addressId },
+      data: {
+        ...(data.label !== undefined ? { label: data.label } : {}),
+        ...(data.addressLine1 !== undefined ? { addressLine1: data.addressLine1 } : {}),
+        ...(data.addressLine2 !== undefined ? { addressLine2: data.addressLine2 } : {}),
+        ...(data.landmark !== undefined ? { landmark: data.landmark } : {}),
+        ...(data.city !== undefined ? { city: data.city } : {}),
+        ...(data.postalCode !== undefined ? { postalCode: data.postalCode } : {}),
+        ...(data.latitude !== undefined ? { latitude: data.latitude } : {}),
+        ...(data.longitude !== undefined ? { longitude: data.longitude } : {}),
+      },
+    });
+  }
+
+  async deleteUserAddress(userId: string, addressId: string) {
+    const existing = await this.prisma.address.findUnique({
+      where: { id: addressId },
+    });
+    if (!existing || existing.userId !== userId) {
+      throw new NotFoundException('Address not found');
+    }
+
+    await this.prisma.address.delete({ where: { id: addressId } });
+    return { message: 'Address deleted successfully' };
+  }
 }
 

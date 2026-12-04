@@ -3,6 +3,7 @@ import {
   Get,
   Post,
   Put,
+  Patch,
   Delete,
   Body,
   Param,
@@ -63,6 +64,25 @@ export class UsersController {
   @ApiOperation({ summary: 'Add a new delivery address' })
   async addAddress(@CurrentUser('id') userId: string, @Body() body: any) {
     return this.usersService.addUserAddress(userId, body);
+  }
+
+  @Patch('me/addresses/:addressId')
+  @ApiOperation({ summary: 'Update a saved delivery address' })
+  async updateAddress(
+    @CurrentUser('id') userId: string,
+    @Param('addressId') addressId: string,
+    @Body() body: any,
+  ) {
+    return this.usersService.updateUserAddress(userId, addressId, body);
+  }
+
+  @Delete('me/addresses/:addressId')
+  @ApiOperation({ summary: 'Delete a saved delivery address' })
+  async deleteAddress(
+    @CurrentUser('id') userId: string,
+    @Param('addressId') addressId: string,
+  ) {
+    return this.usersService.deleteUserAddress(userId, addressId);
   }
 }
 

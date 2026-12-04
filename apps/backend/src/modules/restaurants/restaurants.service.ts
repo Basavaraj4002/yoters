@@ -31,7 +31,7 @@ export class RestaurantsService {
     private readonly auditService: AuditService,
     @Optional()
     private readonly configService?: ConfigService,
-  ) {}
+  ) { }
 
   private slugify(text: string): string {
     return text
@@ -157,12 +157,42 @@ export class RestaurantsService {
     return restaurant;
   }
 
-  async getPublicRestaurants(city = 'Bengaluru', search?: string) {
+  private haversineDistanceKm(
+    lat1: number,
+    lon1: number,
+    lat2: number,
+    lon2: number,
+  ): number {
+    const R = 6371;
+    const dLat = ((lat2 - lat1) * Math.PI) / 180;
+    const dLon = ((lon2 - lon1) * Math.PI) / 180;
+    const a =
+      Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+      Math.cos((lat1 * Math.PI) / 180) *
+        Math.cos((lat2 * Math.PI) / 180) *
+        Math.sin(dLon / 2) *
+        Math.sin(dLon / 2);
+    const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+    return Math.round(R * c * 10) / 10;
+  }
+
+  async getPublicRestaurants(
+    city?: string,
+    search?: string,
+    lat?: number,
+    lng?: number,
+    radiusKm?: number,
+    page?: number,
+    limit?: number,
+  ) {
     const where: any = {
       status: { in: [RestaurantStatus.ACTIVE, RestaurantStatus.VERIFIED] },
       isActive: true,
-      city: { equals: city, mode: 'insensitive' },
     };
+
+    if (city && city.toLowerCase() !== 'all') {
+      where.city = { contains: city, mode: 'insensitive' };
+    }
 
     if (search) {
       where.OR = [
@@ -185,27 +215,175 @@ export class RestaurantsService {
         postalCode: true,
         latitude: true,
         longitude: true,
+        status: true,
         isAcceptingOrders: true,
         maxDeliveryRadiusKm: true,
         categories: {
           where: { isActive: true },
           select: { id: true, name: true },
         },
+        menuItems: {
+          where: { isActive: true, isAvailable: true },
+          select: {
+            id: true,
+            name: true,
+            basePricePaise: true,
+            preparationTimeMinutes: true,
+            dietaryType: true,
+            images: {
+              orderBy: { displayOrder: 'asc' },
+              take: 1,
+              select: { imageUrl: true },
+            },
+          },
+        },
+        reviews: {
+          where: { status: 'PUBLISHED' },
+          select: { rating: true },
+        },
       },
       orderBy: { name: 'asc' },
     });
 
-    return list.map((r) => ({
-      ...r,
-      isOpen: r.isAcceptingOrders,
-      cuisines: r.categories.map((c) => c.name),
-    }));
+    const mapped = list.map((r) => {
+      const prices = r.menuItems.map((m) => m.basePricePaise);
+      const prepTimes = r.menuItems.map((m) => m.preparationTimeMinutes);
+      const ratings = r.reviews.map((rev) => rev.rating);
+      const firstImg = r.menuItems
+        .flatMap((m) => m.images)
+        .find((img) => img.imageUrl)?.imageUrl ?? null;
+
+      const hasVeg = r.menuItems.some(
+        (m) => m.dietaryType === 'VEG' || m.dietaryType === 'VEGAN',
+      );
+      const hasNonVeg = r.menuItems.some(
+        (m) => m.dietaryType === 'NON_VEG' || m.dietaryType === 'EGG',
+      );
+      const isPureVeg = r.menuItems.length > 0 && !hasNonVeg;
+
+      const featured = r.menuItems.find((m) => m.images.length > 0) ?? r.menuItems[0];
+      const featuredItem = featured
+        ? {
+            id: featured.id,
+            name: featured.name,
+            basePricePaise: featured.basePricePaise,
+            dietaryType: featured.dietaryType,
+            imageUrl: featured.images[0]?.imageUrl ?? null,
+          }
+        : null;
+
+      const restLat = r.latitude != null ? Number(r.latitude) : null;
+      const restLng = r.longitude != null ? Number(r.longitude) : null;
+      const distanceKm =
+        lat !== undefined &&
+        lng !== undefined &&
+        restLat !== null &&
+        restLng !== null
+          ? this.haversineDistanceKm(lat, lng, restLat, restLng)
+          : null;
+
+      return {
+        id: r.id,
+        name: r.name,
+        slug: r.slug,
+        phone: r.phone,
+        email: r.email,
+        addressLine1: r.addressLine1,
+        city: r.city,
+        state: r.state,
+        postalCode: r.postalCode,
+        latitude: r.latitude,
+        longitude: r.longitude,
+        status: r.status,
+        isAcceptingOrders: r.isAcceptingOrders,
+        maxDeliveryRadiusKm: r.maxDeliveryRadiusKm,
+        categories: r.categories,
+        isOpen: r.isAcceptingOrders,
+        cuisines: r.categories.map((c) => c.name),
+        menuItemNames: r.menuItems.map((m) => m.name),
+        bannerUrl: firstImg,
+        featuredItem,
+        distanceKm,
+        rating:
+          ratings.length > 0
+            ? Math.round((ratings.reduce((a, b) => a + b, 0) / ratings.length) * 10) / 10
+            : null,
+        reviewCount: ratings.length,
+        minPricePaise: prices.length > 0 ? Math.min(...prices) : null,
+        avgPrepMinutes:
+          prepTimes.length > 0
+            ? Math.round(prepTimes.reduce((a, b) => a + b, 0) / prepTimes.length)
+            : null,
+        itemCount: r.menuItems.length,
+        hasVeg,
+        hasNonVeg,
+        isPureVeg,
+      };
+    });
+
+    let finalResults = mapped;
+    if (lat !== undefined && lng !== undefined) {
+      const maxRadius = radiusKm ?? 15;
+      finalResults = mapped
+        .filter((r) => {
+          if (r.distanceKm === null) return false;
+          const restMax = r.maxDeliveryRadiusKm != null ? Number(r.maxDeliveryRadiusKm) : maxRadius;
+          return r.distanceKm <= Math.min(maxRadius, restMax);
+        })
+        .sort((a, b) => (a.distanceKm ?? 999) - (b.distanceKm ?? 999));
+    }
+
+    if (page !== undefined || limit !== undefined) {
+      const safePage = Math.max(1, Math.floor(page ?? 1));
+      const safeLimit = Math.min(50, Math.max(1, Math.floor(limit ?? 10)));
+      const total = finalResults.length;
+      const start = (safePage - 1) * safeLimit;
+      const data = finalResults.slice(start, start + safeLimit);
+      const totalPages = Math.max(1, Math.ceil(total / safeLimit));
+      return {
+        data,
+        meta: {
+          total,
+          page: safePage,
+          limit: safeLimit,
+          totalPages,
+          hasMore: start + data.length < total,
+        },
+      };
+    }
+
+    return finalResults;
   }
 
   async getRestaurantTables(restaurantId: string) {
-    return this.prisma.restaurantTable.findMany({
+    const tables = await this.prisma.restaurantTable.findMany({
       where: { restaurantId, isActive: true },
+      include: {
+        qrTokens: {
+          orderBy: { createdAt: 'desc' },
+          take: 1,
+        },
+      },
       orderBy: { tableNumber: 'asc' },
+    });
+
+    return tables.map((tbl) => {
+      const latest = tbl.qrTokens?.[0];
+      const isActiveToken = latest && !latest.isRevoked;
+      return {
+        id: tbl.id,
+        tableId: tbl.id,
+        restaurantId: tbl.restaurantId,
+        tableNumber: tbl.tableNumber,
+        seatingCapacity: tbl.seatingCapacity,
+        sectionName: tbl.sectionName,
+        isActive: tbl.isActive,
+        createdAt: tbl.createdAt,
+        updatedAt: tbl.updatedAt,
+        hasActiveToken: !!isActiveToken,
+        activeTokenHash: isActiveToken ? latest.tokenHash : null,
+        generatedAt: latest?.createdAt || null,
+      };
     });
   }
 
@@ -216,7 +394,7 @@ export class RestaurantsService {
       RestaurantUserRole.KITCHEN_STAFF,
     ]);
 
-    return this.prisma.restaurantTable.findMany({
+    const tables = await this.prisma.restaurantTable.findMany({
       where: { restaurantId },
       include: {
         qrTokens: {
@@ -225,6 +403,25 @@ export class RestaurantsService {
         },
       },
       orderBy: { tableNumber: 'asc' },
+    });
+
+    return tables.map((tbl) => {
+      const latest = tbl.qrTokens?.[0];
+      const isActiveToken = latest && !latest.isRevoked;
+      return {
+        id: tbl.id,
+        tableId: tbl.id,
+        restaurantId: tbl.restaurantId,
+        tableNumber: tbl.tableNumber,
+        seatingCapacity: tbl.seatingCapacity,
+        sectionName: tbl.sectionName,
+        isActive: tbl.isActive,
+        createdAt: tbl.createdAt,
+        updatedAt: tbl.updatedAt,
+        hasActiveToken: !!isActiveToken,
+        activeTokenHash: isActiveToken ? latest.tokenHash : null,
+        generatedAt: latest?.createdAt || null,
+      };
     });
   }
 

@@ -63,7 +63,7 @@ yoters/
 - **Default User:** `postgres`
 - **Default Password:** `1234`
 - **Default Port:** `5432`
-- **Connection URI:** `postgresql://postgres:1234@localhost:5432/yoters?schema=public`
+- **Connection URI:** `postgresql://postgres:1234@localhost:1234/yoters?schema=public`
 
 ---
 
@@ -105,6 +105,8 @@ npm run build --workspace=@yoters/backend
 # Development server
 npm run dev --workspace=@yoters/backend
 ```
+npm run backend:dev
+
 
 ### 6.2 Customer Mobile Application (Flutter)
 ```bash
@@ -131,4 +133,4 @@ npm run dev --workspace=@yoters/admin-dashboard          # Port 3002
 npm run build --workspace=@yoters/qr-ordering-web
 npm run dev --workspace=@yoters/qr-ordering-web         # Port 3003
 ```
-
+npm run landing:dev

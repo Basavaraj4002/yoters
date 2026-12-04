@@ -21,7 +21,20 @@ import { CreateCheckoutDto } from './dto/create-checkout.dto';
 @UseGuards(JwtAuthGuard)
 @Controller('checkout')
 export class CheckoutController {
-  constructor(private readonly checkoutService: CheckoutService) {}
+  constructor(private readonly checkoutService: CheckoutService) { }
+
+  @Post('apply-coupon')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Validate a promotional coupon code and calculate discount' })
+  async applyCoupon(
+    @Body() body: { code: string; subtotalPaise: number; deliveryFeePaise?: number },
+  ) {
+    return this.checkoutService.validateCoupon(
+      body.code,
+      Number(body.subtotalPaise || 0),
+      Number(body.deliveryFeePaise || 0),
+    );
+  }
 
   @Post('create')
   @HttpCode(HttpStatus.CREATED)

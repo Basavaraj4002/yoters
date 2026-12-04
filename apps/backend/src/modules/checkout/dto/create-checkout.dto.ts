@@ -92,6 +92,12 @@ export class CreateCheckoutDto {
   @IsEnum(PaymentMethod)
   paymentMethod: PaymentMethod;
 
+  @ApiPropertyOptional({ description: 'Optional promotional coupon code' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(32)
+  couponCode?: string;
+
   @ApiPropertyOptional({ type: [ChildOrderInputDto], description: 'Canonical list of child orders per restaurant' })
   @IsOptional()
   @IsArray()

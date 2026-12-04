@@ -85,6 +85,34 @@ class DeliveryAddress {
   }
 }
 
+class FeaturedItemPreview {
+  final String id;
+  final String name;
+  final int basePricePaise;
+  final String dietaryType;
+  final String? imageUrl;
+
+  FeaturedItemPreview({
+    required this.id,
+    required this.name,
+    required this.basePricePaise,
+    required this.dietaryType,
+    this.imageUrl,
+  });
+
+  String get formattedPrice => '₹${basePricePaise ~/ 100}';
+
+  factory FeaturedItemPreview.fromJson(Map<String, dynamic> json) {
+    return FeaturedItemPreview(
+      id: json['id'] as String? ?? '',
+      name: json['name'] as String? ?? '',
+      basePricePaise: (json['basePricePaise'] as num?)?.toInt() ?? 0,
+      dietaryType: json['dietaryType'] as String? ?? 'VEG',
+      imageUrl: json['imageUrl'] as String?,
+    );
+  }
+}
+
 class RestaurantModel {
   final String id;
   final String name;
@@ -103,7 +131,18 @@ class RestaurantModel {
   final String? logoUrl;
   final String? bannerUrl;
   final List<String> cuisines;
+  final List<String> menuItemNames;
   final List<DiningTable> tables;
+  final double? rating;
+  final int reviewCount;
+  final int? minPricePaise;
+  final int? avgPrepMinutes;
+  final int itemCount;
+  final bool hasVeg;
+  final bool hasNonVeg;
+  final bool isPureVeg;
+  final double? distanceKm;
+  final FeaturedItemPreview? featuredItem;
 
   RestaurantModel({
     required this.id,
@@ -123,16 +162,47 @@ class RestaurantModel {
     this.logoUrl,
     this.bannerUrl,
     this.cuisines = const [],
+    this.menuItemNames = const [],
     this.tables = const [],
+    this.rating,
+    this.reviewCount = 0,
+    this.minPricePaise,
+    this.avgPrepMinutes,
+    this.itemCount = 0,
+    this.hasVeg = true,
+    this.hasNonVeg = false,
+    this.isPureVeg = false,
+    this.distanceKm,
+    this.featuredItem,
   });
 
   bool get isOpen => status == 'ACTIVE' && isAcceptingOrders;
+
+  String? get formattedMinPrice {
+    if (minPricePaise == null) return null;
+    final rupees = minPricePaise! ~/ 100;
+    return '₹$rupees';
+  }
 
   String get displayAddress {
     if (addressLine1 != null && addressLine1!.isNotEmpty) {
       return '$addressLine1, ${city ?? 'Bengaluru'}';
     }
     return city ?? 'Bengaluru, Karnataka';
+  }
+
+  static double? _parseDouble(dynamic val) {
+    if (val == null) return null;
+    if (val is num) return val.toDouble();
+    if (val is String) return double.tryParse(val);
+    return null;
+  }
+
+  static int? _parseInt(dynamic val) {
+    if (val == null) return null;
+    if (val is num) return val.toInt();
+    if (val is String) return int.tryParse(val);
+    return null;
   }
 
   factory RestaurantModel.fromJson(Map<String, dynamic> json) {
@@ -143,6 +213,12 @@ class RestaurantModel {
       } else if (json['cuisines'] is String) {
         parsedCuisines = [json['cuisines'] as String];
       }
+    }
+
+    List<String> parsedMenuItemNames = [];
+    if (json['menuItemNames'] is List) {
+      parsedMenuItemNames =
+          (json['menuItemNames'] as List).map((e) => e.toString()).toList();
     }
 
     List<DiningTable> parsedTables = [];
@@ -163,14 +239,29 @@ class RestaurantModel {
       city: json['city'] as String?,
       state: json['state'] as String?,
       postalCode: json['postalCode'] as String?,
-      latitude: (json['latitude'] as num?)?.toDouble(),
-      longitude: (json['longitude'] as num?)?.toDouble(),
+      latitude: _parseDouble(json['latitude']),
+      longitude: _parseDouble(json['longitude']),
       status: json['status'] as String? ?? 'ACTIVE',
       isAcceptingOrders: json['isAcceptingOrders'] as bool? ?? true,
       logoUrl: json['logoUrl'] as String?,
       bannerUrl: json['bannerUrl'] as String?,
       cuisines: parsedCuisines,
+      menuItemNames: parsedMenuItemNames,
       tables: parsedTables,
+      rating: _parseDouble(json['rating']),
+      reviewCount: _parseInt(json['reviewCount']) ?? 0,
+      minPricePaise: _parseInt(json['minPricePaise']),
+      avgPrepMinutes: _parseInt(json['avgPrepMinutes']),
+      itemCount: _parseInt(json['itemCount']) ?? 0,
+      hasVeg: json['hasVeg'] as bool? ?? true,
+      hasNonVeg: json['hasNonVeg'] as bool? ?? false,
+      isPureVeg: json['isPureVeg'] as bool? ?? false,
+      distanceKm: _parseDouble(json['distanceKm']),
+      featuredItem: json['featuredItem'] is Map<String, dynamic>
+          ? FeaturedItemPreview.fromJson(
+              json['featuredItem'] as Map<String, dynamic>,
+            )
+          : null,
     );
   }
 }

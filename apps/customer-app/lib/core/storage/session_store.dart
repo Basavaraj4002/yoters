@@ -30,7 +30,7 @@ class SessionStore {
         final json = jsonDecode(content) as Map<String, dynamic>;
         _accessToken = json['accessToken'] as String?;
         _refreshToken = json['refreshToken'] as String?;
-        if (json['user'] != null) {
+        if (json['user'] is Map<String, dynamic>) {
           _currentUser = UserModel.fromJson(json['user'] as Map<String, dynamic>);
         }
       }

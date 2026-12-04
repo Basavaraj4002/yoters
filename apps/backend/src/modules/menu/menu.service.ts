@@ -458,34 +458,46 @@ export class MenuService {
       throw new NotFoundException('Restaurant not found or is currently not open for ordering');
     }
 
+    const categoriesMapped = restaurant.categories.map((cat) => ({
+      id: cat.id,
+      restaurantId: restaurant.id,
+      name: cat.name,
+      description: cat.description,
+      displayOrder: cat.displayOrder,
+      items: cat.items.map((item) => ({
+        id: item.id,
+        restaurantId: restaurant.id,
+        categoryId: cat.id,
+        name: item.name,
+        description: item.description,
+        dietaryType: item.dietaryType,
+        basePricePaise: item.basePricePaise,
+        formattedPrice: `₹${(item.basePricePaise / 100).toFixed(2)}`,
+        preparationTimeMinutes: item.preparationTimeMinutes,
+        isAvailable: item.isAvailable,
+        imageUrl: item.images[0]?.imageUrl || null,
+        images: item.images.map((img) => img.imageUrl),
+      })),
+    }));
+
     return {
       restaurant: {
         id: restaurant.id,
         name: restaurant.name,
         slug: restaurant.slug,
         address: `${restaurant.addressLine1}, ${restaurant.city}`,
+        city: restaurant.city,
+        state: restaurant.state,
         latitude: restaurant.latitude,
         longitude: restaurant.longitude,
         isOpen: restaurant.isAcceptingOrders,
+        isAcceptingOrders: restaurant.isAcceptingOrders,
+        status: restaurant.status,
+        cuisines: restaurant.categories.map((c) => c.name),
         operatingHours: restaurant.operatingHours,
       },
-      menu: restaurant.categories.map((cat) => ({
-        id: cat.id,
-        name: cat.name,
-        description: cat.description,
-        displayOrder: cat.displayOrder,
-        items: cat.items.map((item) => ({
-          id: item.id,
-          name: item.name,
-          description: item.description,
-          dietaryType: item.dietaryType,
-          basePricePaise: item.basePricePaise,
-          formattedPrice: `₹${(item.basePricePaise / 100).toFixed(2)}`,
-          preparationTimeMinutes: item.preparationTimeMinutes,
-          isAvailable: item.isAvailable,
-          images: item.images.map((img) => img.imageUrl),
-        })),
-      })),
+      menu: categoriesMapped,
+      categories: categoriesMapped,
     };
   }
 

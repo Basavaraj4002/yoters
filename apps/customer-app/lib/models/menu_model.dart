@@ -106,6 +106,16 @@ class MenuItemModel {
   }
 
   factory MenuItemModel.fromJson(Map<String, dynamic> json) {
+    String? imgUrl = json['imageUrl'] as String?;
+    if (imgUrl == null || imgUrl.isEmpty) {
+      if (json['images'] is List && (json['images'] as List).isNotEmpty) {
+        final firstImg = (json['images'] as List).first;
+        imgUrl = firstImg is Map<String, dynamic>
+            ? firstImg['imageUrl'] as String?
+            : firstImg as String?;
+      }
+    }
+
     return MenuItemModel(
       id: json['id'] as String? ?? '',
       restaurantId: json['restaurantId'] as String? ?? '',
@@ -115,7 +125,7 @@ class MenuItemModel {
       basePricePaise: (json['basePricePaise'] as num?)?.toInt() ?? 0,
       isAvailable: json['isAvailable'] as bool? ?? true,
       dietaryType: DietaryType.fromString(json['dietaryType'] as String?),
-      imageUrl: json['imageUrl'] as String?,
+      imageUrl: imgUrl,
       preparationTimeMinutes: (json['preparationTimeMinutes'] as num?)?.toInt(),
     );
   }
@@ -140,8 +150,9 @@ class MenuCategoryModel {
 
   factory MenuCategoryModel.fromJson(Map<String, dynamic> json) {
     List<MenuItemModel> parsedItems = [];
-    if (json['items'] is List) {
-      parsedItems = (json['items'] as List)
+    final dynamic itemsList = json['items'] ?? json['menuItems'];
+    if (itemsList is List) {
+      parsedItems = (itemsList as List)
           .map((i) => MenuItemModel.fromJson(i as Map<String, dynamic>))
           .toList();
     }

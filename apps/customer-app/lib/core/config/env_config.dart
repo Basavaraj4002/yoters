@@ -29,5 +29,24 @@ class EnvConfig {
 
   static const Duration connectTimeout = Duration(seconds: 10);
   static const Duration receiveTimeout = Duration(seconds: 15);
+
+  static String? resolveImageUrl(String? url) {
+    if (url == null || url.isEmpty) return null;
+    if (url.startsWith('data:image/')) {
+      return url;
+    }
+    final base = apiBaseUrl.replaceFirst(RegExp(r'/api/v\d+/?$'), '');
+    if (url.startsWith('http://localhost:3000') ||
+        url.startsWith('http://127.0.0.1:3000')) {
+      return url
+          .replaceFirst('http://localhost:3000', base)
+          .replaceFirst('http://127.0.0.1:3000', base);
+    }
+    if (url.startsWith('http://') || url.startsWith('https://')) {
+      return url;
+    }
+    final path = url.startsWith('/') ? url : '/$url';
+    return '$base$path';
+  }
 }
 

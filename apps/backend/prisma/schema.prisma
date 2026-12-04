@@ -294,6 +294,8 @@ model Restaurant {
   qrTokens                 QrToken[]
   settlements              RestaurantSettlement[]
   ledgerAccounts           LedgerAccount[]
+  reviews                  Review[]
+  featuredEntries          FeaturedRestaurant[]
 
   @@index([status])
   @@index([city])
@@ -871,5 +873,208 @@ model AuditLog {
   @@index([action])
   @@index([createdAt])
   @@map("audit_logs")
+}
+
+// ----------------------------------------------------
+// DOMAIN 9: CMS, PROMOTIONS, REVIEWS & SYSTEM METRICS
+// ----------------------------------------------------
+
+enum CouponType {
+  PERCENTAGE
+  FIXED
+  FREE_DELIVERY
+  FIXED_AMOUNT
+}
+
+enum ReviewStatus {
+  PUBLISHED
+  HIDDEN
+  FLAGGED
+}
+
+model Review {
+  id           String       @id @default(uuid()) @db.Uuid
+  customerId   String?      @map("customer_id") @db.Uuid
+  restaurantId String       @map("restaurant_id") @db.Uuid
+  rating       Int          @default(5)
+  comment      String
+  status       ReviewStatus @default(PUBLISHED)
+  createdAt    DateTime     @default(now()) @map("created_at") @db.Timestamptz
+
+  restaurant   Restaurant   @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+
+  @@index([restaurantId])
+  @@map("reviews")
+}
+
+model Banner {
+  id                String    @id @default(uuid()) @db.Uuid
+  title             String
+  subtitle          String?
+  imageUrl          String    @map("image_url")
+  mobileImageUrl    String?   @map("mobile_image_url")
+  buttonText        String?   @map("button_text")
+  buttonDestination String?   @map("button_destination")
+  bannerType        String    @default("HERO") @map("banner_type")
+  displayOrder      Int       @default(0) @map("display_order")
+  startDate         DateTime? @map("start_date") @db.Timestamptz
+  endDate           DateTime? @map("end_date") @db.Timestamptz
+  status            String    @default("ACTIVE")
+  isPublished       Boolean   @default(true) @map("is_published")
+  createdAt         DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt         DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
+
+  @@map("banners")
+}
+
+model FoodCategory {
+  id           String   @id @default(uuid()) @db.Uuid
+  name         String
+  slug         String   @unique
+  imageUrl     String?  @map("image_url")
+  iconUrl      String?  @map("icon_url")
+  displayOrder Int      @default(0) @map("display_order")
+  isActive     Boolean  @default(true) @map("is_active")
+  isPublished  Boolean  @default(true) @map("is_published")
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt    DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
+
+  @@map("food_categories")
+}
+
+model Cuisine {
+  id           String   @id @default(uuid()) @db.Uuid
+  name         String   @unique
+  slug         String   @unique
+  imageUrl     String?  @map("image_url")
+  description  String?
+  displayOrder Int      @default(0) @map("display_order")
+  isActive     Boolean  @default(true) @map("is_active")
+  isPublished  Boolean  @default(true) @map("is_published")
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt    DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
+
+  @@map("cuisines")
+}
+
+model FeaturedRestaurant {
+  id             String     @id @default(uuid()) @db.Uuid
+  restaurantId   String     @map("restaurant_id") @db.Uuid
+  restaurant     Restaurant @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+  collectionName String     @default("Featured") @map("collection_name")
+  isFeatured     Boolean    @default(true) @map("is_featured")
+  isTrending     Boolean    @default(false) @map("is_trending")
+  displayOrder   Int        @default(0) @map("display_order")
+  isVisible      Boolean    @default(true) @map("is_visible")
+  scheduledFrom  DateTime?  @map("scheduled_from") @db.Timestamptz
+  scheduledUntil DateTime?  @map("scheduled_until") @db.Timestamptz
+  createdAt      DateTime   @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt      DateTime   @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
+
+  @@unique([restaurantId, collectionName])
+  @@map("featured_restaurants")
+}
+
+model Promotion {
+  id                    String     @id @default(uuid()) @db.Uuid
+  title                 String     @default("")
+  description           String?
+  imageUrl              String?    @map("image_url")
+  code                  String     @unique
+  discount              String
+  type                  CouponType @default(PERCENTAGE)
+  discountValue         Float      @default(0) @map("discount_value")
+  minOrderValue         Float?     @map("min_order_value")
+  maxDiscount           Float?     @map("max_discount")
+  applicableRestaurants String?    @map("applicable_restaurants")
+  applicableCategories  String?    @map("applicable_categories")
+  usageCount            Int        @default(0) @map("usage_count")
+  maxUsage              Int        @default(500) @map("max_usage")
+  status                String     @default("ACTIVE")
+  validFrom             DateTime   @default(now()) @map("valid_from") @db.Timestamptz
+  validUntil            DateTime   @map("valid_until") @db.Timestamptz
+  isPublished           Boolean    @default(true) @map("is_published")
+  createdAt             DateTime   @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt             DateTime   @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
+
+  @@map("promotions")
+}
+
+model HomepageSection {
+  id               String   @id @default(uuid()) @db.Uuid
+  sectionId        String   @unique @map("section_id")
+  title            String
+  sectionType      String   @map("section_type")
+  description      String?
+  displayOrder     Int      @default(0) @map("display_order")
+  isVisible        Boolean  @default(true) @map("is_visible")
+  layoutStyle      String   @default("GRID") @map("layout_style")
+  deviceVisibility String   @default("ALL") @map("device_visibility")
+  config           String?
+  isPublished      Boolean  @default(true) @map("is_published")
+  createdAt        DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt        DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
+
+  @@map("homepage_sections")
+}
+
+model AppContent {
+  id          String   @id @default(uuid()) @db.Uuid
+  key         String   @unique
+  value       String
+  group       String   @default("general")
+  draftValue  String?  @map("draft_value")
+  isDraft     Boolean  @default(false) @map("is_draft")
+  isPublished Boolean  @default(true) @map("is_published")
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt   DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
+
+  @@map("app_content")
+}
+
+model Notification {
+  id             String    @id @default(uuid()) @db.Uuid
+  title          String
+  description    String
+  targetAudience String    @default("ALL") @map("target_audience")
+  scheduleDate   DateTime? @map("schedule_date") @db.Timestamptz
+  expiryDate     DateTime? @map("expiry_date") @db.Timestamptz
+  status         String    @default("DRAFT")
+  sentCount      Int       @default(0) @map("sent_count")
+  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt      DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
+
+  @@map("notifications")
+}
+
+model ContentVersion {
+  id            String   @id @default(uuid()) @db.Uuid
+  versionNumber Int      @unique @map("version_number")
+  snapshot      String
+  publishedBy   String   @map("published_by")
+  changeSummary String?  @map("change_summary")
+  status        String   @default("PUBLISHED")
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  @@map("content_versions")
+}
+
+model Setting {
+  id        String   @id @default(uuid()) @db.Uuid
+  key       String   @unique
+  value     String
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
+
+  @@map("settings")
+}
+
+model SystemMetric {
+  id        String   @id @default(uuid()) @db.Uuid
+  metric    String
+  value     Float
+  unit      String
+  timestamp DateTime @default(now()) @db.Timestamptz
+
+  @@map("system_metrics")
 }
 

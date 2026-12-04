@@ -1,19 +1,40 @@
 import 'package:flutter/material.dart';
 import '../../core/theme/app_theme.dart';
+import '../../models/cart_model.dart';
+import '../../models/restaurant_model.dart';
 import '../../state/app_state_scope.dart';
+import '../../widgets/address_sheet.dart';
 import 'checkout_success_screen.dart';
 
-class CheckoutScreen extends StatelessWidget {
+class CheckoutScreen extends StatefulWidget {
   const CheckoutScreen({super.key});
+
+  @override
+  State<CheckoutScreen> createState() => _CheckoutScreenState();
+}
+
+class _CheckoutScreenState extends State<CheckoutScreen> {
+  final TextEditingController _couponController = TextEditingController();
+
+  @override
+  void dispose() {
+    _couponController.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
     final scope = AppStateScope.of(context);
     final cart = scope.cart;
+    final auth = scope.auth;
     final checkout = scope.checkout;
+    final discovery = scope.discovery;
+    final rzpEnabled = discovery.paymentConfig['razorpayEnabled'] == true;
+    final rzpKeyId = discovery.paymentConfig['keyId']?.toString() ?? '';
+    final rzpMode = discovery.paymentConfig['mode']?.toString() ?? 'TEST';
 
     return ListenableBuilder(
-      listenable: Listenable.merge([cart, checkout]),
+      listenable: Listenable.merge([cart, checkout, discovery]),
       builder: (context, _) {
         return Scaffold(
           appBar: AppBar(
@@ -43,7 +64,7 @@ class CheckoutScreen extends StatelessWidget {
                           margin: const EdgeInsets.only(bottom: 12),
                           padding: const EdgeInsets.all(12),
                           decoration: BoxDecoration(
-                            color: Colors.grey.shade50,
+                            color: AppColors.of(context).surfaceElevated,
                             borderRadius: BorderRadius.circular(10),
                             border: Border.all(color: AppColors.border),
                           ),
@@ -127,11 +148,108 @@ class CheckoutScreen extends StatelessWidget {
                                   ),
                                 ],
                               ),
+                              if (group.fulfilmentType ==
+                                  FulfilmentType.delivery) ...[
+                                const SizedBox(height: 8),
+                                Builder(
+                                  builder: (_) {
+                                    DeliveryAddress? addr;
+                                    for (final a in auth.addresses) {
+                                      if (a.id == group.addressId) {
+                                        addr = a;
+                                        break;
+                                      }
+                                    }
+                                    return Row(
+                                      children: [
+                                        const Icon(
+                                          Icons.location_on_outlined,
+                                          size: 15,
+                                          color: AppColors.primary,
+                                        ),
+                                        const SizedBox(width: 6),
+                                        Expanded(
+                                          child: Text(
+                                            addr != null
+                                                ? '${addr.label}: ${addr.formattedAddress}'
+                                                : 'No delivery address selected',
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: TextStyle(
+                                              fontSize: 12,
+                                              fontWeight: addr != null
+                                                  ? FontWeight.w600
+                                                  : FontWeight.w700,
+                                              color: addr != null
+                                                  ? AppColors.textSecondary
+                                                  : AppColors.error,
+                                            ),
+                                          ),
+                                        ),
+                                        TextButton(
+                                          onPressed: () {
+                                            showAddressPickerSheet(
+                                              context,
+                                              selectedAddressId:
+                                                  group.addressId,
+                                              onSelect: (picked) {
+                                                cart.setAddressId(
+                                                    group.restaurantId,
+                                                    picked.id);
+                                                setState(() {});
+                                              },
+                                            );
+                                          },
+                                          style: TextButton.styleFrom(
+                                            padding: const EdgeInsets.symmetric(
+                                              horizontal: 8,
+                                            ),
+                                            minimumSize: const Size(0, 28),
+                                            tapTargetSize: MaterialTapTargetSize
+                                                .shrinkWrap,
+                                          ),
+                                          child: Text(
+                                            addr != null ? 'Change' : 'Add',
+                                            style: const TextStyle(
+                                              fontSize: 12,
+                                              fontWeight: FontWeight.w700,
+                                            ),
+                                          ),
+                                        ),
+                                      ],
+                                    );
+                                  },
+                                ),
+                              ],
                             ],
                           ),
                         );
                       }),
                       const Divider(height: 16, color: AppColors.divider),
+                      if (checkout.discountPaise > 0) ...[
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            Text(
+                              'Coupon (${checkout.appliedCouponCode})',
+                              style: const TextStyle(
+                                fontSize: 13,
+                                fontWeight: FontWeight.w600,
+                                color: AppColors.ratingGreen,
+                              ),
+                            ),
+                            Text(
+                              '-${checkout.formattedDiscount}',
+                              style: const TextStyle(
+                                fontSize: 14,
+                                fontWeight: FontWeight.w700,
+                                color: AppColors.ratingGreen,
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 8),
+                      ],
                       Row(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
@@ -143,15 +261,183 @@ class CheckoutScreen extends StatelessWidget {
                             ),
                           ),
                           Text(
-                            cart.formattedGrandTotal,
-                            style: const TextStyle(
+                            checkout.formattedPayableTotal(cart),
+                            style: TextStyle(
                               fontSize: 18,
                               fontWeight: FontWeight.w800,
-                              color: AppColors.primary,
+                              color: Theme.of(context).colorScheme.primary,
                             ),
                           ),
                         ],
                       ),
+                    ],
+                  ),
+                ),
+              ),
+
+              const SizedBox(height: 14),
+
+              // Apply Coupon Card
+              Card(
+                child: Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Row(
+                        children: [
+                          Icon(
+                            Icons.local_offer_rounded,
+                            size: 18,
+                            color: Color(0xFF2563EB),
+                          ),
+                          SizedBox(width: 8),
+                          Text(
+                            'Apply Coupon',
+                            style: TextStyle(
+                              fontSize: 16,
+                              fontWeight: FontWeight.w700,
+                              color: AppColors.textPrimary,
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 12),
+                      if (checkout.appliedCouponCode != null)
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 10,
+                          ),
+                          decoration: BoxDecoration(
+                            color: AppColors.secondaryLight,
+                            borderRadius: BorderRadius.circular(10),
+                            border: Border.all(
+                              color: AppColors.ratingGreen.withValues(alpha: 0.4),
+                            ),
+                          ),
+                          child: Row(
+                            children: [
+                              const Icon(
+                                Icons.check_circle_rounded,
+                                size: 18,
+                                color: AppColors.ratingGreen,
+                              ),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: Text(
+                                  'Saved ${checkout.formattedDiscount} with ${checkout.appliedCouponCode}',
+                                  style: const TextStyle(
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w700,
+                                    color: AppColors.ratingGreen,
+                                  ),
+                                ),
+                              ),
+                              TextButton(
+                                onPressed: () {
+                                  checkout.removeCoupon();
+                                  _couponController.clear();
+                                },
+                                child: const Text(
+                                  'Remove',
+                                  style: TextStyle(
+                                    color: AppColors.error,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        )
+                      else ...[
+                        Row(
+                          children: [
+                            Expanded(
+                              child: TextField(
+                                controller: _couponController,
+                                textCapitalization: TextCapitalization.characters,
+                                decoration: const InputDecoration(
+                                  hintText: 'Enter coupon code',
+                                  contentPadding: EdgeInsets.symmetric(
+                                    horizontal: 12,
+                                    vertical: 10,
+                                  ),
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 10),
+                            SizedBox(
+                              height: 46,
+                              child: ElevatedButton(
+                                onPressed: checkout.isApplyingCoupon
+                                    ? null
+                                    : () => checkout.applyCoupon(
+                                          _couponController.text,
+                                          cart,
+                                        ),
+                                style: ElevatedButton.styleFrom(
+                                  minimumSize: const Size(84, 46),
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 16,
+                                  ),
+                                ),
+                                child: checkout.isApplyingCoupon
+                                    ? const SizedBox(
+                                        width: 16,
+                                        height: 16,
+                                        child: CircularProgressIndicator(
+                                          strokeWidth: 2,
+                                          color: Colors.white,
+                                        ),
+                                      )
+                                    : const Text('Apply'),
+                              ),
+                            ),
+                          ],
+                        ),
+                        if (checkout.couponError != null) ...[
+                          const SizedBox(height: 8),
+                          Text(
+                            checkout.couponError!,
+                            style: const TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                              color: AppColors.error,
+                            ),
+                          ),
+                        ],
+                        if (discovery.promotions.isNotEmpty) ...[
+                          const SizedBox(height: 10),
+                          Wrap(
+                            spacing: 8,
+                            runSpacing: 6,
+                            children: discovery.promotions.map((p) {
+                              final code = p['code']?.toString() ?? '';
+                              final title = p['title']?.toString() ?? code;
+                              if (code.isEmpty) return const SizedBox.shrink();
+                              return ActionChip(
+                                avatar: const Icon(
+                                  Icons.local_offer_outlined,
+                                  size: 14,
+                                  color: Color(0xFF2563EB),
+                                ),
+                                label: Text(
+                                  '$code • $title',
+                                  style: const TextStyle(
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                                onPressed: () {
+                                  _couponController.text = code;
+                                  checkout.applyCoupon(code, cart);
+                                },
+                              );
+                            }).toList(),
+                          ),
+                        ],
+                      ],
                     ],
                   ),
                 ),
@@ -176,16 +462,18 @@ class CheckoutScreen extends StatelessWidget {
                       ),
                       const SizedBox(height: 8),
                       RadioListTile<String>(
-                        value: 'ONLINE',
+                        value: 'ONLINE_RAZORPAY',
                         groupValue: checkout.paymentMethod,
                         activeColor: AppColors.primary,
                         title: const Text(
                           'Online Payment (Instant)',
                           style: TextStyle(fontWeight: FontWeight.w600, fontSize: 14),
                         ),
-                        subtitle: const Text(
-                          'UPI, Credit/Debit Cards, NetBanking (Razorpay)',
-                          style: TextStyle(fontSize: 12, color: AppColors.textSecondary),
+                        subtitle: Text(
+                          rzpEnabled && rzpKeyId.isNotEmpty
+                              ? 'UPI, Cards, NetBanking (Razorpay $rzpMode)'
+                              : 'UPI, Credit/Debit Cards, NetBanking (Razorpay)',
+                          style: const TextStyle(fontSize: 12, color: AppColors.textSecondary),
                         ),
                         onChanged: (val) {
                           if (val != null) checkout.setPaymentMethod(val);
@@ -363,7 +651,7 @@ class CheckoutScreen extends StatelessWidget {
           bottomSheet: Container(
             padding: const EdgeInsets.all(16),
             decoration: BoxDecoration(
-              color: Colors.white,
+              color: AppColors.of(context).surface,
               boxShadow: [
                 BoxShadow(
                   color: Colors.black.withOpacity(0.06),
@@ -398,7 +686,7 @@ class CheckoutScreen extends StatelessWidget {
                         ),
                       )
                     : Text(
-                        'Confirm & Place Order (${cart.formattedGrandTotal})',
+                        '${scope.theme.config.placeOrderText} (${checkout.formattedPayableTotal(cart)})',
                         style: const TextStyle(
                           fontSize: 16,
                           fontWeight: FontWeight.w700,

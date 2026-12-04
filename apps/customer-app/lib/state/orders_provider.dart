@@ -27,8 +27,11 @@ class OrdersProvider extends ChangeNotifier {
 
     try {
       final response = await _apiClient.get('orders/my-orders');
-      if (response is List) {
-        _orders = response
+      final dynamic list = (response is Map<String, dynamic> && response['data'] is List)
+          ? response['data']
+          : response;
+      if (list is List) {
+        _orders = list
             .map((o) => ChildOrderModel.fromJson(o as Map<String, dynamic>))
             .toList();
       }
@@ -48,8 +51,11 @@ class OrdersProvider extends ChangeNotifier {
 
     try {
       final response = await _apiClient.get('checkout/my-checkouts');
-      if (response is List) {
-        _checkouts = response
+      final dynamic list = (response is Map<String, dynamic> && response['data'] is List)
+          ? response['data']
+          : response;
+      if (list is List) {
+        _checkouts = list
             .map((c) => CheckoutModel.fromJson(c as Map<String, dynamic>))
             .toList();
       }
@@ -69,7 +75,10 @@ class OrdersProvider extends ChangeNotifier {
 
     try {
       final response = await _apiClient.get('orders/$orderId');
-      _currentTrackedOrder = ChildOrderModel.fromJson(response as Map<String, dynamic>);
+      final dynamic orderMap = (response is Map<String, dynamic> && response['data'] is Map<String, dynamic>)
+          ? response['data']
+          : response;
+      _currentTrackedOrder = ChildOrderModel.fromJson(orderMap as Map<String, dynamic>);
       _isLoading = false;
       notifyListeners();
     } catch (e) {

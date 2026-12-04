@@ -5,6 +5,7 @@ import { SwaggerModule, DocumentBuilder } from '@nestjs/swagger';
 import { NestExpressApplication } from '@nestjs/platform-express';
 import { join } from 'path';
 import * as fs from 'fs';
+import { json, urlencoded } from 'express';
 import helmet from 'helmet';
 import { AppModule } from './app.module';
 import { AllExceptionsFilter } from './common/filters/all-exceptions.filter';
@@ -14,11 +15,20 @@ import { TransformInterceptor } from './common/interceptors/transform.intercepto
 async function bootstrap() {
   const logger = new Logger('Bootstrap');
   const app = await NestFactory.create<NestExpressApplication>(AppModule, { rawBody: true });
+  app.use(json({ limit: '10mb' }));
+  app.use(urlencoded({ limit: '10mb', extended: true }));
 
   const configService = app.get(ConfigService);
   const port = configService.get<number>('port', 3000);
   const environment = configService.get<string>('environment', 'development');
-  const corsOrigins = configService.get<string[]>('corsOrigins', ['http://localhost:3000']);
+  const configuredOrigins = configService.get<string[]>('corsOrigins', ['http://localhost:3000']);
+  const corsOrigins = Array.from(
+    new Set([
+      ...configuredOrigins,
+      'http://localhost:3004',
+      'http://127.0.0.1:3004',
+    ]),
+  );
 
   // Static Assets Directory for Local File Uploads
   const uploadsDir = join(process.cwd(), 'uploads');

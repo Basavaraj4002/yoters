@@ -1,4 +1,56 @@
+import axios from 'axios';
+import Cookies from 'js-cookie';
+
 export const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3000/api/v1';
+
+export const api = axios.create({
+  baseURL: API_BASE_URL,
+  headers: {
+    'Content-Type': 'application/json',
+  },
+  timeout: 15000,
+});
+
+api.interceptors.request.use(
+  (config) => {
+    if (config.url && config.url.startsWith('/v1/')) {
+      config.url = config.url.replace(/^\/v1/, '');
+    }
+    if (typeof window !== 'undefined') {
+      const token = Cookies.get('yoters_admin_token') || localStorage.getItem('yoters_admin_token');
+      if (token && config.headers) {
+        config.headers.Authorization = `Bearer ${token}`;
+      }
+    }
+    return config;
+  },
+  (error) => Promise.reject(error),
+);
+
+api.interceptors.response.use(
+  (response) => {
+    if (
+      response.data &&
+      typeof response.data === 'object' &&
+      'data' in response.data &&
+      ('success' in response.data || 'statusCode' in response.data)
+    ) {
+      response.data = response.data.data;
+    }
+    return response;
+  },
+  (error) => {
+    if (error.response?.status === 401 || error.response?.status === 403) {
+      if (typeof window !== 'undefined' && !window.location.pathname.includes('/login')) {
+        Cookies.remove('yoters_admin_token');
+        Cookies.remove('yoters_admin_user');
+        localStorage.removeItem('yoters_admin_token');
+        localStorage.removeItem('yoters_admin_user');
+      }
+    }
+    return Promise.reject(error);
+  },
+);
 
 export type RestaurantStatus = 'PENDING_VERIFICATION' | 'ACTIVE' | 'SUSPENDED' | 'ARCHIVED';
 
@@ -418,6 +470,37 @@ export class AdminApiClient {
     });
     const json = await res.json();
     if (!res.ok) throw new Error(json.message || 'Failed to resolve reconciliation exception');
+    return json.data || json;
+  }
+
+  static async fetchPaymentSettings(token?: string): Promise<any> {
+    const res = await fetch(`${API_BASE_URL}/admin/finance/payment-settings`, {
+      headers: this.getHeaders(token),
+    });
+    const json = await res.json();
+    if (!res.ok) throw new Error(json.message || 'Failed to load payment settings');
+    return json.data || json;
+  }
+
+  static async updatePaymentSettings(
+    data: {
+      enabled?: boolean;
+      mode?: 'TEST' | 'LIVE';
+      merchantName?: string;
+      keyId?: string;
+      clientKey?: string;
+      keySecret?: string;
+      webhookSecret?: string;
+    },
+    token?: string,
+  ): Promise<any> {
+    const res = await fetch(`${API_BASE_URL}/admin/finance/payment-settings`, {
+      method: 'PUT',
+      headers: this.getHeaders(token),
+      body: JSON.stringify(data),
+    });
+    const json = await res.json();
+    if (!res.ok) throw new Error(json.message || 'Failed to update payment settings');
     return json.data || json;
   }
 }

@@ -298,7 +298,22 @@ export class AuthApiClient {
   }
 }
 
+export class RestaurantApiClient {
+  static async getMyRestaurants(token?: string): Promise<any[]> {
+    const res = await fetch(`${API_BASE_URL}/restaurants/my-restaurants`, {
+      headers: {
+        'Content-Type': 'application/json',
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      },
+    });
+    const json = await res.json();
+    if (!res.ok) throw new Error(json.message || 'Failed to fetch restaurants');
+    return json.data || json || [];
+  }
+}
+
 export interface TableQrInfo {
+  id?: string;
   tableId: string;
   tableNumber: string;
   seatingCapacity: number;
@@ -323,7 +338,15 @@ export class TableQrApiClient {
     });
     const json = await res.json();
     if (!res.ok) throw new Error(json.message || 'Failed to fetch restaurant tables');
-    return json.data || json || [];
+    const rawList: any[] = Array.isArray(json) ? json : json.data || [];
+    return rawList.map((t: any) => ({
+      ...t,
+      id: t.id || t.tableId,
+      tableId: t.tableId || t.id,
+      hasActiveToken: t.hasActiveToken ?? (Array.isArray(t.qrTokens) && t.qrTokens.length > 0 && !t.qrTokens[0].isRevoked),
+      activeTokenHash: t.activeTokenHash ?? (Array.isArray(t.qrTokens) && t.qrTokens.length > 0 && !t.qrTokens[0].isRevoked ? t.qrTokens[0].tokenHash : null),
+      generatedAt: t.generatedAt ?? (Array.isArray(t.qrTokens) && t.qrTokens.length > 0 ? t.qrTokens[0].createdAt : null),
+    }));
   }
 
   static async createTable(
@@ -347,6 +370,9 @@ export class TableQrApiClient {
     data: { tableNumber?: string; seatingCapacity?: number; sectionName?: string; isActive?: boolean },
     token?: string,
   ): Promise<any> {
+    if (!tableId || tableId === 'undefined') {
+      throw new Error('Valid table ID is required to update table');
+    }
     const res = await fetch(`${API_BASE_URL}/restaurants/${restaurantId}/tables/${tableId}`, {
       method: 'PATCH',
       headers: this.getHeaders(token),
@@ -363,6 +389,9 @@ export class TableQrApiClient {
     isActive: boolean,
     token?: string,
   ): Promise<any> {
+    if (!tableId || tableId === 'undefined') {
+      throw new Error('Valid table ID is required to update table status');
+    }
     const res = await fetch(`${API_BASE_URL}/restaurants/${restaurantId}/tables/${tableId}/status`, {
       method: 'PATCH',
       headers: this.getHeaders(token),
@@ -374,6 +403,9 @@ export class TableQrApiClient {
   }
 
   static async deleteTable(restaurantId: string, tableId: string, token?: string): Promise<any> {
+    if (!tableId || tableId === 'undefined') {
+      throw new Error('Valid table ID is required to delete table');
+    }
     const res = await fetch(`${API_BASE_URL}/restaurants/${restaurantId}/tables/${tableId}`, {
       method: 'DELETE',
       headers: this.getHeaders(token),
@@ -384,6 +416,9 @@ export class TableQrApiClient {
   }
 
   static async fetchTableQrStatus(restaurantId: string, tableId: string, token?: string) {
+    if (!tableId || tableId === 'undefined') {
+      throw new Error('Valid table ID is required to fetch QR status');
+    }
     const res = await fetch(`${API_BASE_URL}/restaurants/${restaurantId}/tables/${tableId}/qr/status`, {
       headers: this.getHeaders(token),
     });
@@ -393,6 +428,9 @@ export class TableQrApiClient {
   }
 
   static async generateTableQr(restaurantId: string, tableId: string, token?: string) {
+    if (!tableId || tableId === 'undefined') {
+      throw new Error('Valid table ID is required to generate QR code');
+    }
     const res = await fetch(`${API_BASE_URL}/restaurants/${restaurantId}/tables/${tableId}/qr/generate`, {
       method: 'POST',
       headers: this.getHeaders(token),
@@ -403,6 +441,9 @@ export class TableQrApiClient {
   }
 
   static async revokeTableQr(restaurantId: string, tableId: string, token?: string) {
+    if (!tableId || tableId === 'undefined') {
+      throw new Error('Valid table ID is required to revoke QR tokens');
+    }
     const res = await fetch(`${API_BASE_URL}/restaurants/${restaurantId}/tables/${tableId}/qr/revoke`, {
       method: 'POST',
       headers: this.getHeaders(token),

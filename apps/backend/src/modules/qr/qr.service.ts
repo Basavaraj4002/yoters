@@ -74,6 +74,13 @@ export class QrService {
     expiresInDays: number = 90,
     actorId?: string,
   ) {
+    if (!tableId || tableId === 'undefined' || tableId === 'null') {
+      throw new BadRequestException('A valid tableId is required to generate a QR code.');
+    }
+    if (!restaurantId || restaurantId === 'undefined' || restaurantId === 'null') {
+      throw new BadRequestException('A valid restaurantId is required to generate a QR code.');
+    }
+
     const table = await this.prisma.restaurantTable.findUnique({
       where: { id: tableId },
       include: { restaurant: true },
@@ -239,6 +246,13 @@ export class QrService {
   }
 
   async revokeTableTokens(restaurantId: string, tableId: string, actorId: string) {
+    if (!tableId || tableId === 'undefined' || tableId === 'null') {
+      throw new BadRequestException('A valid tableId is required to revoke QR tokens.');
+    }
+    if (!restaurantId || restaurantId === 'undefined' || restaurantId === 'null') {
+      throw new BadRequestException('A valid restaurantId is required to revoke QR tokens.');
+    }
+
     const table = await this.prisma.restaurantTable.findUnique({
       where: { id: tableId },
     });
@@ -267,6 +281,13 @@ export class QrService {
   }
 
   async getTableQrStatus(restaurantId: string, tableId: string) {
+    if (!tableId || tableId === 'undefined' || tableId === 'null') {
+      throw new BadRequestException('A valid tableId is required to get QR status.');
+    }
+    if (!restaurantId || restaurantId === 'undefined' || restaurantId === 'null') {
+      throw new BadRequestException('A valid restaurantId is required to get QR status.');
+    }
+
     const table = await this.prisma.restaurantTable.findUnique({
       where: { id: tableId },
       include: {
@@ -322,9 +343,12 @@ export class QrService {
       const latest = tbl.qrTokens[0];
       const isActiveToken = latest && !latest.isRevoked;
       return {
+        id: tbl.id,
         tableId: tbl.id,
+        restaurantId: tbl.restaurantId,
         tableNumber: tbl.tableNumber,
         seatingCapacity: tbl.seatingCapacity,
+        sectionName: tbl.sectionName,
         isActive: tbl.isActive,
         hasActiveToken: !!isActiveToken,
         activeTokenHash: isActiveToken ? latest.tokenHash : null,

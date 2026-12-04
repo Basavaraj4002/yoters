@@ -3,6 +3,7 @@ import '../../core/theme/app_theme.dart';
 import '../../models/order_model.dart';
 import '../../state/app_state_scope.dart';
 import '../../state/orders_provider.dart';
+import '../../widgets/loading_skeleton.dart';
 
 class OrderTrackingScreen extends StatefulWidget {
   final String orderId;
@@ -47,9 +48,7 @@ class _OrderTrackingScreenState extends State<OrderTrackingScreen> {
             ],
           ),
           body: ordersProvider.isLoading && order == null
-              ? const Center(
-                  child: CircularProgressIndicator(color: AppColors.primary),
-                )
+              ? const OrderTrackingSkeleton()
               : order == null
                   ? Center(
                       child: Column(
