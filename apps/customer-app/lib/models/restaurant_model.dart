@@ -128,6 +128,10 @@ class RestaurantModel {
   final double? longitude;
   final String status;
   final bool isAcceptingOrders;
+  final bool isDeliveryEnabled;
+  final bool isDineInEnabled;
+  final bool isTakeawayEnabled;
+  final List<String> labels;
   final String? logoUrl;
   final String? bannerUrl;
   final List<String> cuisines;
@@ -159,6 +163,10 @@ class RestaurantModel {
     this.longitude,
     required this.status,
     this.isAcceptingOrders = true,
+    this.isDeliveryEnabled = true,
+    this.isDineInEnabled = true,
+    this.isTakeawayEnabled = true,
+    this.labels = const [],
     this.logoUrl,
     this.bannerUrl,
     this.cuisines = const [],
@@ -221,6 +229,11 @@ class RestaurantModel {
           (json['menuItemNames'] as List).map((e) => e.toString()).toList();
     }
 
+    List<String> parsedLabels = [];
+    if (json['labels'] is List) {
+      parsedLabels = (json['labels'] as List).map((e) => e.toString()).toList();
+    }
+
     List<DiningTable> parsedTables = [];
     if (json['tables'] is List) {
       parsedTables = (json['tables'] as List)
@@ -243,6 +256,10 @@ class RestaurantModel {
       longitude: _parseDouble(json['longitude']),
       status: json['status'] as String? ?? 'ACTIVE',
       isAcceptingOrders: json['isAcceptingOrders'] as bool? ?? true,
+      isDeliveryEnabled: json['isDeliveryEnabled'] as bool? ?? true,
+      isDineInEnabled: json['isDineInEnabled'] as bool? ?? true,
+      isTakeawayEnabled: json['isTakeawayEnabled'] as bool? ?? true,
+      labels: parsedLabels,
       logoUrl: json['logoUrl'] as String?,
       bannerUrl: json['bannerUrl'] as String?,
       cuisines: parsedCuisines,

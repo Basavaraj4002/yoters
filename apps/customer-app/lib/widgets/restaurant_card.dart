@@ -15,6 +15,30 @@ class RestaurantCard extends StatelessWidget {
     required this.onTap,
   });
 
+  static Color _labelColor(String label) {
+    switch (label.toLowerCase()) {
+      case 'bar':
+      case 'pub':
+        return const Color(0xFF7C3AED);
+      case 'resto':
+        return const Color(0xFFE11D48);
+      case 'chinese':
+        return const Color(0xFFD97706);
+      case 'cloud kitchen':
+        return const Color(0xFF0284C7);
+      case 'cafe':
+        return const Color(0xFFEA580C);
+      case 'pure veg':
+        return const Color(0xFF16A34A);
+      case 'biryani house':
+        return const Color(0xFFDC2626);
+      case 'bakery':
+        return const Color(0xFFDB2777);
+      default:
+        return const Color(0xFF475569);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final c = AppColors.of(context);
@@ -305,6 +329,39 @@ class RestaurantCard extends StatelessWidget {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                   ),
+                  if (restaurant.labels.isNotEmpty) ...[
+                    const SizedBox(height: 8),
+                    Wrap(
+                      spacing: 6,
+                      runSpacing: 4,
+                      children: restaurant.labels.take(4).map((lbl) {
+                        final badgeColor = _labelColor(lbl);
+                        return Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 3,
+                          ),
+                          decoration: BoxDecoration(
+                            color: badgeColor.withValues(alpha: c.isDark ? 0.22 : 0.1),
+                            borderRadius: BorderRadius.circular(6),
+                            border: Border.all(
+                              color: badgeColor.withValues(alpha: 0.4),
+                            ),
+                          ),
+                          child: Text(
+                            lbl,
+                            style: TextStyle(
+                              fontSize: 10,
+                              fontWeight: FontWeight.w800,
+                              color: c.isDark
+                                  ? Color.lerp(badgeColor, Colors.white, 0.35)!
+                                  : badgeColor,
+                            ),
+                          ),
+                        );
+                      }).toList(),
+                    ),
+                  ],
                 ],
               ),
             ),

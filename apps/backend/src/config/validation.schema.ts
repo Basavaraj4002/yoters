@@ -5,7 +5,7 @@ export const environmentValidationSchema = Joi.object({
   PORT: Joi.number().default(3000),
   APP_NAME: Joi.string().default('YOTERS Backend API'),
   APP_URL: Joi.string().default('http://localhost:3000'),
-  CORS_ORIGINS: Joi.string().default('http://localhost:3000,http://localhost:3001,http://localhost:3002,http://localhost:3003'),
+  CORS_ORIGINS: Joi.string().default('http://localhost:3000,http://localhost:3001,http://localhost:3002,http://localhost:3004'),
 
   // Database
   DATABASE_URL: Joi.string().default('postgresql://postgres:1234@localhost:5432/yoters?schema=public'),

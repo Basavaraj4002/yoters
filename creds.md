@@ -145,4 +145,9 @@
     - Phone: `+919845099108`
     - Password: `Password123`
 
+20. **Bombay Dine Restaurant** — *Imran Khan*
+    - Email: `owner.bombaydine@yoters.com`
+    - Phone: `+919845099109`
+    - Password: `Password123`
+
 *(Note: `Bengaluru Coastal Kitchen` from the original seed does not have an owner account linked.)*

@@ -621,9 +621,26 @@ export class OrdersService {
         });
       }
 
+      let generatedToken: string | undefined;
+      if (newStatus === OrderStatus.READY_FOR_PICKUP && !current.pickupCode) {
+        const startOfDay = new Date();
+        startOfDay.setHours(0, 0, 0, 0);
+        const readyTodayCount = await tx.order.count({
+          where: {
+            restaurantId,
+            pickupCode: { not: null },
+            updatedAt: { gte: startOfDay },
+          },
+        });
+        generatedToken = `T-${String(readyTodayCount + 1).padStart(2, '0')}`;
+      }
+
       const transitioned = await tx.order.update({
         where: { id: orderId },
-        data: { status: newStatus },
+        data: {
+          status: newStatus,
+          ...(generatedToken ? { pickupCode: generatedToken } : {}),
+        },
         include: {
           items: true,
           table: { select: { id: true, tableNumber: true, sectionName: true } },

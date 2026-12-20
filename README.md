@@ -30,7 +30,7 @@ yoters/
 │   ├── customer-app/              # Flutter customer mobile application
 │   ├── restaurant-dashboard/      # Next.js + React restaurant portal
 │   ├── admin-dashboard/           # Next.js + React platform admin portal
-│   ├── qr-ordering-web/           # Responsive mobile web dine-in client
+│   ├── web-landing/               # Customer web & QR table ordering portal (Port 3004)
 │   └── backend/                   # NestJS modular monolith REST API
 ├── packages/
 │   ├── api-contracts/             # Shared API DTOs and client contracts
@@ -130,7 +130,7 @@ npm run build --workspace=@yoters/admin-dashboard
 npm run dev --workspace=@yoters/admin-dashboard          # Port 3002
 
 # Dine-In QR Ordering Web Client
-npm run build --workspace=@yoters/qr-ordering-web
-npm run dev --workspace=@yoters/qr-ordering-web         # Port 3003
+npm run build --workspace=@yoters/web-landing
+npm run dev --workspace=@yoters/web-landing              # Port 3004
 ```
 npm run landing:dev

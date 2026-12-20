@@ -13,20 +13,23 @@ import {
   KitchenOrder,
   TableQrInfo,
   RestaurantSettlementRecord,
+  OwnerOverviewResponse,
 } from '@/lib/api';
 import { Sidebar, RestaurantTab } from '@/components/Sidebar';
+import { AllOutletsOverviewView } from '@/components/AllOutletsOverviewView';
 import { KdsView } from '@/components/KdsView';
 import { MenuItemsView } from '@/components/MenuItemsView';
 import { CategoriesView } from '@/components/CategoriesView';
 import { TablesQrView } from '@/components/TablesQrView';
 import { SettlementsView } from '@/components/SettlementsView';
+import { OutletSettingsView } from '@/components/OutletSettingsView';
 import { Loader2, CheckCircle2, AlertTriangle } from 'lucide-react';
 
 export default function RestaurantDashboardPage() {
   const router = useRouter();
   const [token, setToken] = useState('');
   const [ownerName, setOwnerName] = useState('Partner');
-  const [restaurants, setRestaurants] = useState<Array<{ id: string; name: string; city?: string }>>([]);
+  const [restaurants, setRestaurants] = useState<Array<any>>([]);
   const [restaurantId, setRestaurantId] = useState('');
   const [activeTab, setActiveTab] = useState<RestaurantTab>('KDS');
   const [loading, setLoading] = useState(true);
@@ -37,6 +40,8 @@ export default function RestaurantDashboardPage() {
   const [items, setItems] = useState<MenuItem[]>([]);
   const [tables, setTables] = useState<TableQrInfo[]>([]);
   const [settlements, setSettlements] = useState<RestaurantSettlementRecord[]>([]);
+  const [staff, setStaff] = useState<any[]>([]);
+  const [ownerOverview, setOwnerOverview] = useState<OwnerOverviewResponse | null>(null);
 
   const notify = useCallback((msg: string, isError = false) => {
     setToast({ msg, isError });
@@ -81,7 +86,17 @@ export default function RestaurantDashboardPage() {
     if (!token || !restaurantId) return;
     setLoading(true);
     try {
-      if (activeTab === 'KDS') {
+      if (activeTab === 'OVERVIEW') {
+        const [freshOutlets, overviewData] = await Promise.all([
+          RestaurantApiClient.getMyRestaurants(token),
+          RestaurantApiClient.getOwnerOverview(token),
+        ]);
+        setRestaurants(freshOutlets);
+        setOwnerOverview(overviewData);
+        if (freshOutlets.length > 0 && !freshOutlets.some((r) => r.id === restaurantId)) {
+          setRestaurantId(freshOutlets[0].id);
+        }
+      } else if (activeTab === 'KDS') {
         const data = await OrderApiClient.fetchOrders(restaurantId, undefined, undefined, token);
         setOrders(data);
       } else if (activeTab === 'ITEMS') {
@@ -98,6 +113,13 @@ export default function RestaurantDashboardPage() {
       } else if (activeTab === 'FINANCE') {
         const res = await SettlementApiClient.fetchRestaurantSettlements(restaurantId, undefined, token);
         setSettlements(res.items || []);
+      } else if (activeTab === 'SETTINGS') {
+        const [freshOutlets, staffList] = await Promise.all([
+          RestaurantApiClient.getMyRestaurants(token),
+          RestaurantApiClient.fetchStaff(restaurantId, token),
+        ]);
+        setRestaurants(freshOutlets);
+        setStaff(staffList);
       }
     } catch (err: any) {
       notify(err.message || 'Failed to load data', true);
@@ -129,6 +151,28 @@ export default function RestaurantDashboardPage() {
 
   const pendingOrdersCount = orders.filter((o) => o.status === 'PLACED').length;
 
+  const activeRestaurant = restaurants.find((r) => r.id === restaurantId);
+
+  const handleToggleOutletOpen = async () => {
+    if (!activeRestaurant || !token) return;
+    try {
+      const next = !activeRestaurant.isAcceptingOrders;
+      await RestaurantApiClient.updateOutletSettings(
+        activeRestaurant.id,
+        { isAcceptingOrders: next },
+        token,
+      );
+      setRestaurants((prev) =>
+        prev.map((r) =>
+          r.id === activeRestaurant.id ? { ...r, isAcceptingOrders: next } : r,
+        ),
+      );
+      notify(`${activeRestaurant.name} is now ${next ? 'OPEN' : 'CLOSED'}`);
+    } catch (err: any) {
+      notify(err.message || 'Failed to toggle outlet status', true);
+    }
+  };
+
   return (
     <div className="min-h-screen flex bg-[#f8fafc]">
       <Sidebar
@@ -137,6 +181,7 @@ export default function RestaurantDashboardPage() {
         restaurants={restaurants}
         selectedRestaurantId={restaurantId}
         onChangeRestaurant={setRestaurantId}
+        onToggleOpen={handleToggleOutletOpen}
         pendingOrdersCount={pendingOrdersCount}
         ownerName={ownerName}
         onLogout={handleLogout}
@@ -156,6 +201,19 @@ export default function RestaurantDashboardPage() {
           </div>
         )}
 
+        {activeTab === 'OVERVIEW' && (
+          <AllOutletsOverviewView
+            overview={ownerOverview}
+            loading={loading}
+            token={token}
+            onRefresh={loadTabData}
+            onSelectOutlet={(id, tab) => {
+              setRestaurantId(id);
+              setActiveTab(tab || 'KDS');
+            }}
+            onNotify={notify}
+          />
+        )}
         {activeTab === 'KDS' && (
           <KdsView
             restaurantId={restaurantId}
@@ -188,6 +246,7 @@ export default function RestaurantDashboardPage() {
         {activeTab === 'TABLES' && (
           <TablesQrView
             restaurantId={restaurantId}
+            restaurantName={activeRestaurant?.name}
             token={token}
             tables={tables}
             onRefresh={loadTabData}
@@ -195,6 +254,15 @@ export default function RestaurantDashboardPage() {
           />
         )}
         {activeTab === 'FINANCE' && <SettlementsView settlements={settlements} />}
+        {activeTab === 'SETTINGS' && (
+          <OutletSettingsView
+            restaurant={activeRestaurant}
+            token={token}
+            staff={staff}
+            onRefresh={loadTabData}
+            onNotify={notify}
+          />
+        )}
       </main>
     </div>
   );

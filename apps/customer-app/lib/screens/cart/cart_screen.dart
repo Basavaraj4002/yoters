@@ -606,32 +606,82 @@ class _CartScreenState extends State<CartScreen> {
               ),
             ),
             const SizedBox(height: 8),
-            Row(
-              children: [
-                _buildFulfilmentChip(
-                  label: 'Dine-In',
-                  icon: Icons.table_restaurant_outlined,
-                  isSelected: group.fulfilmentType == FulfilmentType.dineIn,
-                  onTap: () => cart.setFulfilmentType(
-                      group.restaurantId, FulfilmentType.dineIn),
-                ),
-                const SizedBox(width: 8),
-                _buildFulfilmentChip(
-                  label: 'Takeaway',
-                  icon: Icons.takeout_dining_outlined,
-                  isSelected: group.fulfilmentType == FulfilmentType.takeaway,
-                  onTap: () => cart.setFulfilmentType(
-                      group.restaurantId, FulfilmentType.takeaway),
-                ),
-                const SizedBox(width: 8),
-                _buildFulfilmentChip(
-                  label: 'Delivery',
-                  icon: Icons.delivery_dining_outlined,
-                  isSelected: group.fulfilmentType == FulfilmentType.delivery,
-                  onTap: () => cart.setFulfilmentType(
-                      group.restaurantId, FulfilmentType.delivery),
-                ),
-              ],
+            Builder(
+              builder: (_) {
+                RestaurantModel? liveRest;
+                for (final r in discovery.allRestaurants) {
+                  if (r.id == group.restaurantId) {
+                    liveRest = r;
+                    break;
+                  }
+                }
+                if (liveRest == null &&
+                    discovery.selectedRestaurant?.id == group.restaurantId) {
+                  liveRest = discovery.selectedRestaurant;
+                }
+
+                final dineInOn = liveRest?.isDineInEnabled ?? true;
+                final takeawayOn = liveRest?.isTakeawayEnabled ?? true;
+                final deliveryOn = liveRest?.isDeliveryEnabled ?? true;
+
+                final enabledModes = <FulfilmentType>[
+                  if (dineInOn) FulfilmentType.dineIn,
+                  if (takeawayOn) FulfilmentType.takeaway,
+                  if (deliveryOn) FulfilmentType.delivery,
+                ];
+
+                if (enabledModes.isNotEmpty &&
+                    !enabledModes.contains(group.fulfilmentType)) {
+                  WidgetsBinding.instance.addPostFrameCallback((_) {
+                    if (mounted) {
+                      cart.setFulfilmentType(
+                          group.restaurantId, enabledModes.first);
+                    }
+                  });
+                }
+
+                if (enabledModes.isEmpty) {
+                  return const Text(
+                    'No fulfilment channels currently enabled for this outlet.',
+                    style: TextStyle(fontSize: 12, color: AppColors.error),
+                  );
+                }
+
+                return Row(
+                  children: [
+                    if (dineInOn)
+                      _buildFulfilmentChip(
+                        label: 'Dine-In',
+                        icon: Icons.table_restaurant_outlined,
+                        isSelected:
+                            group.fulfilmentType == FulfilmentType.dineIn,
+                        onTap: () => cart.setFulfilmentType(
+                            group.restaurantId, FulfilmentType.dineIn),
+                      ),
+                    if (dineInOn && (takeawayOn || deliveryOn))
+                      const SizedBox(width: 8),
+                    if (takeawayOn)
+                      _buildFulfilmentChip(
+                        label: 'Takeaway',
+                        icon: Icons.takeout_dining_outlined,
+                        isSelected:
+                            group.fulfilmentType == FulfilmentType.takeaway,
+                        onTap: () => cart.setFulfilmentType(
+                            group.restaurantId, FulfilmentType.takeaway),
+                      ),
+                    if (takeawayOn && deliveryOn) const SizedBox(width: 8),
+                    if (deliveryOn)
+                      _buildFulfilmentChip(
+                        label: 'Delivery',
+                        icon: Icons.delivery_dining_outlined,
+                        isSelected:
+                            group.fulfilmentType == FulfilmentType.delivery,
+                        onTap: () => cart.setFulfilmentType(
+                            group.restaurantId, FulfilmentType.delivery),
+                      ),
+                  ],
+                );
+              },
             ),
 
             // Contextual Dine-in Table Selector

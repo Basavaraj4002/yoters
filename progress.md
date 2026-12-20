@@ -1,6 +1,6 @@
 # YOTERS — Progress & Task Tracker
 
-**Last Updated:** 2026-12-03 16:23 IST
+**Last Updated:** 2026-12-20 02:28 IST
 
 ## Completed Tasks
 - [x] **Installed `gravitas` skill** (`udaysharmadev/Gravitas`) into `.agents/skills/gravitas/`
@@ -111,4 +111,22 @@
 - [x] **Web Landing Page (`apps/web-landing`, `@yoters/web-landing` on port `3004`)**:
   - Built Next.js 14 + Tailwind CSS landing page featuring the Yoters Penguin Chef logo (`public/yoters-logo.png`, `"SKIP THE QUEUE"`), live Bengaluru restaurant discovery & search (`GET /api/v1/restaurants/public`), live CMS category circles & promo chips (`GET /api/v1/public/homepage`), 3-mode ordering guide, and portal links (`3001`, `3002`, `3003`)
   - Added `landing:dev` & `landing:build` scripts to root `package.json`
+- [x] **Multi-Branch Outlet Manager RBAC, Fulfilment Toggles, Pickup Tokens, WhatsApp Location Share, Prep Timer, Restaurant ON/OFF & Colored Labels**:
+  - **Database & Backend (`apps/backend`)**: Added `isDineInEnabled`, `isTakeawayEnabled`, and `labels` to `Restaurant` in `schema.prisma`; updated `UpdateRestaurantProfileDto`, `AddStaffDto` (supports creating Outlet Manager accounts with `password` + `firstName`/`lastName`/`phone`), `RestaurantsService`, `MenuService`, and `OrdersService` (auto-generates daily sequential `pickupCode` `T-01`, `T-02`, ... on `READY_FOR_PICKUP`)
+  - **Restaurant Dashboard (`apps/restaurant-dashboard`)**: Added `OutletSettingsView.tsx` (1-click Open/Closed ON/OFF, Delivery/Dine-In/Takeaway toggles, colored label presets + custom labels, and Owner-only Outlet Manager login creator/staff list), live `MM:SS` preparation timer, `TOKEN #` badge, and WhatsApp (`wa.me`) + Copy Location sharing on `KdsView.tsx`, plus Sidebar/header role badge & `Outlet OPEN/CLOSED` quick toggle
+  - **Customer App (`apps/customer-app`)**: Added `isDeliveryEnabled`, `isDineInEnabled`, `isTakeawayEnabled`, `labels` to `RestaurantModel` & `pickupCode`/`estimatedReadyAt` to `ChildOrderModel`; rendered colored restaurant label pills on `RestaurantCard`; filtered `CartScreen` fulfilment modes dynamically; added `PICKUP TOKEN NUMBER` banner & live 1s preparation timer on `OrderTrackingScreen`
+- [x] **Owner Multi-Outlet Command Center (Add/Delete Outlets, Assign Managers, Overall & Individual Views)**:
+  - **Backend (`apps/backend`)**: Added `GET /api/v1/restaurants/owner/overview` (overall + per-outlet revenue/orders/active counts, staff/managers, and unified recent orders feed), `POST /api/v1/restaurants/owner/outlets` (`CreateOutletDto` with optional instant Outlet Manager account creation), and `DELETE /api/v1/restaurants/:id` (safe delete or archive when > 1 outlet)
+  - **Restaurant Dashboard (`apps/restaurant-dashboard`)**: Added `AllOutletsOverviewView.tsx` and `All Outlets` (`OVERVIEW`) tab in `Sidebar.tsx` & `page.tsx` for owners to view overall KPIs, live cross-outlet orders, add/delete outlets, assign managers to any branch, toggle Open/Closed per branch, and jump into any individual outlet's KDS/Menu/Settings
+- [x] **Time Guarantee Disclaimer & Crash-Proof GPS Location Fetch (`apps/customer-app`)**:
+  - Added `Time Guarantee >` / `Not Applicable` badge on `OrderTrackingScreen` that opens a **Time Guarantee Disclaimer** bottom sheet explaining estimated timings, exclusions, and compensation policy
+  - Fixed `detectCurrentGpsAddress()` in `AddressSheet` (`address_sheet.dart`) to avoid Android emulator `FusedLocationProvider` / native `Geocoder` crashes using `getLastKnownPosition()`, `AndroidSettings(forceLocationManager: true)` with timeouts, `DiscoveryProvider` coordinate fallback, and OpenStreetMap Nominatim reverse-geocoding fallback
+- [x] **Added Bombay Dine Restaurant (`Bengaluru`)**:
+  - Seeded **Bombay Dine Restaurant** (Thammenahalli Village, Acharya College Road, Soladevanahalli, Bengaluru `560107`, labels `Resto`, `Chinese`, `Biryani`) with `3` menu categories, `6` dishes, `6` dining tables (`T-1`..`T-6`), and owner credentials (`owner.bombaydine@yoters.com` / `Password123`) in [creds.md](file:///d:/Vorniity/youters/creds.md)
+- [x] **End-to-End Table QR Ordering System + Animated Web Ordering (`web-landing` + `restaurant-dashboard` + `backend`)**:
+  - **Backend (`apps/backend`)**: Added `POST /api/v1/auth/guest-session` for frictionless Name+Phone web/QR ordering, live table occupancy counts in `getAllRestaurantTables`, and `POST /api/v1/restaurants/public/tables/:tableId/alert` + `GET`/`PATCH /api/v1/restaurants/:id/table-alerts` for **Call Waiter / Request Bill** KDS alerts
+  - **Restaurant Dashboard (`apps/restaurant-dashboard`)**: Upgraded `TablesQrView.tsx` with real scannable QR codes (`qrcode`), **Generate All QRs**, **Download PNG**, **Print Tent Card**, **Print All Tables** sheet, and **Live Table Occupancy Badges**; upgraded `KdsView.tsx` with live polling **Call Waiter / Request Bill** alert banners + Acknowledge button
+  - **Animated Web App (`apps/web-landing`, port `3004`)**: Upgraded `/` with animated discovery cards linking directly to `/r/[id]`; built `/r/[id]` with full menu browsing, independent per-table carts (`yoters_web_cart_<restaurantId>_<tableId>`), Delivery/Takeaway/Dine-In checkout + coupons, live order tracking + prep timer + `PICKUP TOKEN #` + `Time Guarantee` disclaimer, **"Order More (Running Table Tab)"**, and **Call Waiter / Request Bill** quick actions
+- [x] **Retired Legacy `apps/qr-ordering-web` (Port `3003`)**:
+  - Removed `apps/qr-ordering-web`, updated `web-landing` links to `#restaurants` (`3004`), updated backend default `CORS_ORIGINS` (`configuration.ts` & `validation.schema.ts`) from `3003` to `3004`, and updated [README.md](file:///d:/Vorniity/youters/README.md)
 - [ ] Verify live GPS + map services + theme studio + coupons on Android emulator (`emulator-5554`)

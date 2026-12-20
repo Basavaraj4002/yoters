@@ -3,7 +3,7 @@ export default () => ({
   port: parseInt(process.env.PORT || '3000', 10),
   appName: process.env.APP_NAME || 'YOTERS Backend API',
   appUrl: process.env.APP_URL || 'http://localhost:3000',
-  corsOrigins: (process.env.CORS_ORIGINS || 'http://localhost:3000,http://localhost:3001,http://localhost:3002,http://localhost:3003').split(','),
+  corsOrigins: (process.env.CORS_ORIGINS || 'http://localhost:3000,http://localhost:3001,http://localhost:3002,http://localhost:3004').split(','),
 
   database: {
     url: process.env.DATABASE_URL || 'postgresql://postgres:1234@localhost:5432/yoters?schema=public',

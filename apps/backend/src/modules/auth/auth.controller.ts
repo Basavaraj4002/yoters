@@ -63,6 +63,22 @@ export class AuthController {
   }
 
   @Public()
+  @Post('guest-session')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Create or resume a quick customer session for web/QR table ordering using Name + Phone' })
+  async createGuestSession(
+    @Body() body: { name: string; phone: string },
+    @Req() req: Request,
+  ) {
+    return this.authService.createGuestSession(
+      body?.name,
+      body?.phone,
+      req.headers['user-agent'],
+      req.ip,
+    );
+  }
+
+  @Public()
   @Post(['register-email', 'email/register', 'customer/email/register'])
   @HttpCode(HttpStatus.CREATED)
   @ApiOperation({ summary: 'Register with email and password' })

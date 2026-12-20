@@ -158,6 +158,8 @@ class ChildOrderModel {
   final OrderStatus status;
   final FulfilmentType fulfilmentType;
   final int totalAmountPaise;
+  final String? pickupCode;
+  final DateTime? estimatedReadyAt;
   final List<OrderItemModel> items;
   final List<OrderStatusEvent> statusEvents;
   final DateTime createdAt;
@@ -171,6 +173,8 @@ class ChildOrderModel {
     required this.status,
     required this.fulfilmentType,
     required this.totalAmountPaise,
+    this.pickupCode,
+    this.estimatedReadyAt,
     this.items = const [],
     this.statusEvents = const [],
     required this.createdAt,
@@ -210,6 +214,10 @@ class ChildOrderModel {
       status: OrderStatus.fromString(json['status'] as String?),
       fulfilmentType: FulfilmentType.fromString(json['fulfilmentType'] as String?),
       totalAmountPaise: (json['totalAmountPaise'] as num?)?.toInt() ?? 0,
+      pickupCode: json['pickupCode'] as String?,
+      estimatedReadyAt: json['estimatedReadyAt'] != null
+          ? DateTime.tryParse(json['estimatedReadyAt'].toString())
+          : null,
       items: parsedItems,
       statusEvents: parsedEvents,
       createdAt: json['createdAt'] != null

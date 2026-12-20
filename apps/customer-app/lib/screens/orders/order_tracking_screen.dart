@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import '../../core/theme/app_theme.dart';
 import '../../models/order_model.dart';
@@ -18,6 +19,9 @@ class OrderTrackingScreen extends StatefulWidget {
 }
 
 class _OrderTrackingScreenState extends State<OrderTrackingScreen> {
+  Timer? _prepTimer;
+  DateTime _now = DateTime.now();
+
   @override
   void initState() {
     super.initState();
@@ -25,6 +29,19 @@ class _OrderTrackingScreenState extends State<OrderTrackingScreen> {
       final scope = AppStateScope.of(context);
       scope.orders.trackOrder(widget.orderId);
     });
+    _prepTimer = Timer.periodic(const Duration(seconds: 1), (_) {
+      if (!mounted) return;
+      final status = AppStateScope.of(context).orders.currentTrackedOrder?.status;
+      if (status == OrderStatus.preparing || status == OrderStatus.accepted) {
+        setState(() => _now = DateTime.now());
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    _prepTimer?.cancel();
+    super.dispose();
   }
 
   @override
@@ -115,13 +132,198 @@ class _OrderTrackingScreenState extends State<OrderTrackingScreen> {
                                     ],
                                   ),
                                   const SizedBox(height: 8),
-                                  Text(
-                                    'Order ID: ${order.orderNumber ?? order.id.substring(0, 8)}',
-                                    style: const TextStyle(
-                                      fontSize: 12,
-                                      color: AppColors.textMuted,
-                                    ),
+                                  Row(
+                                    mainAxisAlignment:
+                                        MainAxisAlignment.spaceBetween,
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Expanded(
+                                        child: Text(
+                                          'Order ID: ${order.orderNumber ?? order.id.substring(0, 8)}',
+                                          style: const TextStyle(
+                                            fontSize: 12,
+                                            color: AppColors.textMuted,
+                                          ),
+                                        ),
+                                      ),
+                                      InkWell(
+                                        onTap: () =>
+                                            _showTimeGuaranteeDisclaimer(
+                                                context, order),
+                                        borderRadius: BorderRadius.circular(8),
+                                        child: const Padding(
+                                          padding: EdgeInsets.symmetric(
+                                              horizontal: 4, vertical: 2),
+                                          child: Column(
+                                            crossAxisAlignment:
+                                                CrossAxisAlignment.end,
+                                            children: [
+                                              Row(
+                                                mainAxisSize: MainAxisSize.min,
+                                                children: [
+                                                  Text(
+                                                    'Time Guarantee',
+                                                    style: TextStyle(
+                                                      fontSize: 12,
+                                                      fontWeight:
+                                                          FontWeight.w700,
+                                                      color: AppColors.primary,
+                                                    ),
+                                                  ),
+                                                  Icon(
+                                                    Icons.chevron_right_rounded,
+                                                    size: 16,
+                                                    color: AppColors.primary,
+                                                  ),
+                                                ],
+                                              ),
+                                              Text(
+                                                'Not Applicable',
+                                                style: TextStyle(
+                                                  fontSize: 11,
+                                                  fontStyle: FontStyle.italic,
+                                                  color: AppColors.textMuted,
+                                                ),
+                                              ),
+                                            ],
+                                          ),
+                                        ),
+                                      ),
+                                    ],
                                   ),
+                                  if (order.pickupCode != null &&
+                                      order.pickupCode!.isNotEmpty) ...[
+                                    const SizedBox(height: 12),
+                                    Container(
+                                      width: double.infinity,
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 14,
+                                        vertical: 10,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        color: AppColors.secondaryLight,
+                                        borderRadius: BorderRadius.circular(12),
+                                        border: Border.all(
+                                          color: AppColors.ratingGreen
+                                              .withValues(alpha: 0.45),
+                                        ),
+                                      ),
+                                      child: Row(
+                                        children: [
+                                          const Icon(
+                                            Icons.confirmation_number_rounded,
+                                            size: 20,
+                                            color: AppColors.ratingGreen,
+                                          ),
+                                          const SizedBox(width: 10),
+                                          Expanded(
+                                            child: Column(
+                                              crossAxisAlignment:
+                                                  CrossAxisAlignment.start,
+                                              children: [
+                                                const Text(
+                                                  'PICKUP TOKEN NUMBER',
+                                                  style: TextStyle(
+                                                    fontSize: 10,
+                                                    fontWeight: FontWeight.w800,
+                                                    letterSpacing: 0.8,
+                                                    color: AppColors.ratingGreen,
+                                                  ),
+                                                ),
+                                                Text(
+                                                  order.pickupCode!,
+                                                  style: const TextStyle(
+                                                    fontSize: 20,
+                                                    fontWeight: FontWeight.w900,
+                                                    color: AppColors.ratingGreen,
+                                                  ),
+                                                ),
+                                              ],
+                                            ),
+                                          ),
+                                          const Text(
+                                            'Show at counter',
+                                            style: TextStyle(
+                                              fontSize: 11,
+                                              fontWeight: FontWeight.w600,
+                                              color: AppColors.ratingGreen,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ],
+                                  if (order.status == OrderStatus.accepted ||
+                                      order.status == OrderStatus.preparing) ...[
+                                    const SizedBox(height: 12),
+                                    Builder(
+                                      builder: (_) {
+                                        final elapsed =
+                                            _now.difference(order.createdAt);
+                                        final secs = elapsed.inSeconds < 0
+                                            ? 0
+                                            : elapsed.inSeconds;
+                                        final mm = (secs ~/ 60)
+                                            .toString()
+                                            .padLeft(2, '0');
+                                        final ss = (secs % 60)
+                                            .toString()
+                                            .padLeft(2, '0');
+                                        final estMin = order.estimatedReadyAt !=
+                                                null
+                                            ? order.estimatedReadyAt!
+                                                .difference(_now)
+                                                .inMinutes
+                                            : null;
+                                        return Container(
+                                          width: double.infinity,
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 14,
+                                            vertical: 10,
+                                          ),
+                                          decoration: BoxDecoration(
+                                            color: const Color(0xFFEEF2FF),
+                                            borderRadius:
+                                                BorderRadius.circular(12),
+                                            border: Border.all(
+                                              color: const Color(0xFFC7D2FE),
+                                            ),
+                                          ),
+                                          child: Row(
+                                            children: [
+                                              const Icon(
+                                                Icons.timer_outlined,
+                                                size: 18,
+                                                color: Color(0xFF4338CA),
+                                              ),
+                                              const SizedBox(width: 8),
+                                              Expanded(
+                                                child: Text(
+                                                  estMin != null && estMin > 0
+                                                      ? 'Preparing your order · ~$estMin min left'
+                                                      : 'Kitchen preparing your order',
+                                                  style: const TextStyle(
+                                                    fontSize: 12,
+                                                    fontWeight: FontWeight.w700,
+                                                    color: Color(0xFF3730A3),
+                                                  ),
+                                                ),
+                                              ),
+                                              Text(
+                                                '$mm:$ss',
+                                                style: const TextStyle(
+                                                  fontSize: 14,
+                                                  fontWeight: FontWeight.w900,
+                                                  color: Color(0xFF3730A3),
+                                                ),
+                                              ),
+                                            ],
+                                          ),
+                                        );
+                                      },
+                                    ),
+                                  ],
                                   const SizedBox(height: 16),
                                   _buildStatusStepper(order.status),
                                 ],
@@ -357,6 +559,143 @@ class _OrderTrackingScreenState extends State<OrderTrackingScreen> {
           ],
         ),);
       }),
+    );
+  }
+
+  void _showTimeGuaranteeDisclaimer(
+      BuildContext context, ChildOrderModel order) {
+    final adaptive = AppColors.of(context);
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: adaptive.surface,
+      isScrollControlled: true,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (sheetCtx) {
+        return SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(20, 14, 20, 20),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Center(
+                  child: Container(
+                    width: 40,
+                    height: 4,
+                    decoration: BoxDecoration(
+                      color: adaptive.border,
+                      borderRadius: BorderRadius.circular(2),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 16),
+                Row(
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.all(8),
+                      decoration: BoxDecoration(
+                        color: AppColors.primary.withValues(alpha: 0.12),
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: const Icon(
+                        Icons.schedule_rounded,
+                        color: AppColors.primary,
+                        size: 20,
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Time Guarantee Disclaimer',
+                            style: TextStyle(
+                              fontSize: 16,
+                              fontWeight: FontWeight.w800,
+                              color: adaptive.textPrimary,
+                            ),
+                          ),
+                          Text(
+                            'Status: Not Applicable for this order (${order.fulfilmentType.label})',
+                            style: TextStyle(
+                              fontSize: 11,
+                              color: adaptive.textMuted,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 14),
+                _disclaimerBullet(
+                  adaptive,
+                  'Estimated Timings Only',
+                  'Preparation and delivery times displayed in the app are best-effort estimates based on live kitchen load and route conditions.',
+                ),
+                const SizedBox(height: 10),
+                _disclaimerBullet(
+                  adaptive,
+                  'Why It Is Not Applicable',
+                  'Time Guarantee does not apply to ${order.fulfilmentType.label} orders, peak-hour surges, adverse weather, traffic disruptions, or multi-item/customised orders.',
+                ),
+                const SizedBox(height: 10),
+                _disclaimerBullet(
+                  adaptive,
+                  'No Automatic Compensation',
+                  'Delays beyond the estimated ready or delivery window do not automatically qualify for refunds, vouchers, or fee waivers unless explicitly issued by YOTERS Support.',
+                ),
+                const SizedBox(height: 18),
+                SizedBox(
+                  width: double.infinity,
+                  child: ElevatedButton(
+                    onPressed: () => Navigator.pop(sheetCtx),
+                    child: const Text('Understood'),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _disclaimerBullet(
+      AppAdaptiveColors adaptive, String title, String body) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: adaptive.background,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: adaptive.border),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            title,
+            style: TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.w700,
+              color: adaptive.textPrimary,
+            ),
+          ),
+          const SizedBox(height: 3),
+          Text(
+            body,
+            style: TextStyle(
+              fontSize: 12,
+              height: 1.35,
+              color: adaptive.textSecondary,
+            ),
+          ),
+        ],
+      ),
     );
   }
 

@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useEffect, useMemo, useState } from 'react';
+import Link from 'next/link';
 import {
   Search,
   MapPin,
@@ -38,6 +39,7 @@ interface PublicRestaurant {
   minPricePaise?: number | null;
   isPureVeg?: boolean;
   isOpen?: boolean;
+  labels?: string[];
   featuredItem?: {
     name: string;
     basePricePaise: number;
@@ -182,13 +184,11 @@ export default function YotersLandingPage() {
 
           <div className="flex items-center gap-2.5">
             <a
-              href="http://localhost:3003"
-              target="_blank"
-              rel="noreferrer"
+              href="#restaurants"
               className="hidden sm:inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-stone-200 bg-white text-xs font-bold text-[#1F242B] hover:border-[#FF334B] hover:text-[#FF334B] transition-colors"
             >
               <QrCode className="w-3.5 h-3.5" />
-              <span>QR Dine-In</span>
+              <span>Order Online</span>
             </a>
             <a
               href="#restaurants"
@@ -368,13 +368,11 @@ export default function YotersLandingPage() {
 
               <div className="grid grid-cols-2 gap-2.5 pt-1">
                 <a
-                  href="http://localhost:3003"
-                  target="_blank"
-                  rel="noreferrer"
+                  href="#restaurants"
                   className="flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl bg-[#1F242B] text-white text-xs font-bold hover:bg-stone-800 transition-colors"
                 >
                   <QrCode className="w-3.5 h-3.5 text-[#FF334B]" />
-                  <span>Try QR Ordering</span>
+                  <span>Order Food Now</span>
                 </a>
                 <a
                   href="http://localhost:3001"
@@ -510,9 +508,10 @@ export default function YotersLandingPage() {
             {filteredRestaurants.map((r) => {
               const photo = r.featuredItem?.imageUrl || r.bannerUrl;
               return (
-                <div
+                <Link
                   key={r.id}
-                  className="group bg-white rounded-2xl border border-stone-200/90 overflow-hidden shadow-xs hover:shadow-xl hover:border-stone-300 transition-all flex flex-col"
+                  href={`/r/${r.id}`}
+                  className="group bg-white rounded-2xl border border-stone-200/90 overflow-hidden shadow-xs hover:shadow-xl hover:-translate-y-1 hover:border-stone-300 transition-all duration-300 flex flex-col animate-fade-in-up"
                 >
                   <div className="relative h-48 bg-stone-100 overflow-hidden">
                     {photo ? (
@@ -562,21 +561,18 @@ export default function YotersLandingPage() {
                     </div>
 
                     <div className="pt-2 border-t border-stone-100 flex items-center justify-between text-xs text-stone-500">
-                      <span className="inline-flex items-center gap-1 truncate max-w-[65%]">
+                      <span className="inline-flex items-center gap-1 truncate max-w-[55%]">
                         <MapPin className="w-3.5 h-3.5 text-[#FF334B] shrink-0" />
                         <span className="truncate">
                           {r.addressLine1 || r.city || 'Bengaluru'}
                         </span>
                       </span>
-                      <span className="inline-flex items-center gap-1 font-bold text-emerald-700 shrink-0">
-                        <Clock className="w-3.5 h-3.5" />
-                        <span>
-                          {r.avgPrepMinutes ? `${r.avgPrepMinutes} min` : '20 min'}
-                        </span>
+                      <span className="inline-flex items-center gap-1 font-bold text-[#FF334B] shrink-0">
+                        Order Now <ArrowRight className="w-3 h-3 group-hover:translate-x-0.5 transition-transform" />
                       </span>
                     </div>
                   </div>
-                </div>
+                </Link>
               );
             })}
           </div>
@@ -675,21 +671,19 @@ export default function YotersLandingPage() {
           </div>
 
           <a
-            href="http://localhost:3003"
-            target="_blank"
-            rel="noreferrer"
+            href="#restaurants"
             className="p-5 rounded-2xl bg-white border border-stone-200 hover:border-[#FF334B] transition-colors space-y-3 group"
           >
             <QrCode className="w-6 h-6 text-[#FF334B]" />
             <h3 className="text-base font-extrabold text-[#1F242B] group-hover:text-[#FF334B]">
-              QR Table Ordering
+              Web &amp; QR Table Ordering
             </h3>
             <p className="text-xs text-stone-500 leading-relaxed">
-              Instant browser-based table ordering with OTP login and live kitchen
+              Instant browser-based table QR &amp; delivery ordering with live kitchen
               status updates.
             </p>
             <span className="inline-flex items-center gap-1 text-xs font-bold text-[#FF334B]">
-              Open Port 3003 <ArrowRight className="w-3.5 h-3.5" />
+              Explore Menus (Port 3004) <ArrowRight className="w-3.5 h-3.5" />
             </span>
           </a>
 

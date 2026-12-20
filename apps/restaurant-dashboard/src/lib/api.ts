@@ -188,6 +188,8 @@ export interface KitchenOrder {
       landmark?: string;
       pinCode: string;
       city: string;
+      latitude?: number;
+      longitude?: number;
     };
     contactPhone?: string;
     instructions?: string;
@@ -298,17 +300,198 @@ export class AuthApiClient {
   }
 }
 
+export interface OwnerOutletStaff {
+  id: string;
+  userId: string;
+  role: string;
+  email: string;
+  phone?: string;
+  firstName: string;
+  lastName: string;
+}
+
+export interface OwnerOutletSummary {
+  id: string;
+  name: string;
+  city: string;
+  addressLine1: string;
+  phone: string;
+  email: string;
+  status: string;
+  isActive: boolean;
+  isAcceptingOrders: boolean;
+  isDeliveryEnabled: boolean;
+  isDineInEnabled: boolean;
+  isTakeawayEnabled: boolean;
+  labels: string[];
+  menuItemsCount: number;
+  tablesCount: number;
+  totalOrders: number;
+  activeOrders: number;
+  completedOrders: number;
+  totalRevenue: number;
+  todayOrders: number;
+  todayRevenue: number;
+  staff: OwnerOutletStaff[];
+}
+
+export interface OwnerOverviewResponse {
+  overall: {
+    totalOutlets: number;
+    openOutlets: number;
+    totalOrders: number;
+    activeOrders: number;
+    completedOrders: number;
+    totalRevenue: number;
+    todayOrders: number;
+    todayRevenue: number;
+  };
+  outlets: OwnerOutletSummary[];
+  recentOrders: Array<{
+    id: string;
+    orderNumber: string;
+    restaurantId: string;
+    restaurantName: string;
+    status: string;
+    fulfilmentType: string;
+    totalAmount: number;
+    pickupCode?: string;
+    customerName: string;
+    createdAt: string;
+  }>;
+}
+
 export class RestaurantApiClient {
+  private static getHeaders(token?: string) {
+    return {
+      'Content-Type': 'application/json',
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    };
+  }
+
+  static async getOwnerOverview(token?: string): Promise<OwnerOverviewResponse> {
+    const res = await fetch(`${API_BASE_URL}/restaurants/owner/overview`, {
+      headers: this.getHeaders(token),
+    });
+    const json = await res.json();
+    if (!res.ok) throw new Error(json.message || 'Failed to fetch owner overview');
+    return json.data || json;
+  }
+
+  static async createOwnerOutlet(
+    data: {
+      name: string;
+      addressLine1: string;
+      city?: string;
+      state?: string;
+      postalCode?: string;
+      phone?: string;
+      email?: string;
+      labels?: string[];
+      isDeliveryEnabled?: boolean;
+      isDineInEnabled?: boolean;
+      isTakeawayEnabled?: boolean;
+      isAcceptingOrders?: boolean;
+      managerEmail?: string;
+      managerFirstName?: string;
+      managerLastName?: string;
+      managerPhone?: string;
+      managerPassword?: string;
+    },
+    token?: string,
+  ): Promise<any> {
+    const res = await fetch(`${API_BASE_URL}/restaurants/owner/outlets`, {
+      method: 'POST',
+      headers: this.getHeaders(token),
+      body: JSON.stringify(data),
+    });
+    const json = await res.json();
+    if (!res.ok) throw new Error(json.message || 'Failed to create outlet');
+    return json.data || json;
+  }
+
+  static async deleteOutlet(restaurantId: string, token?: string): Promise<any> {
+    const res = await fetch(`${API_BASE_URL}/restaurants/${restaurantId}`, {
+      method: 'DELETE',
+      headers: this.getHeaders(token),
+    });
+    const json = await res.json();
+    if (!res.ok) throw new Error(json.message || 'Failed to delete outlet');
+    return json.data || json;
+  }
+
   static async getMyRestaurants(token?: string): Promise<any[]> {
     const res = await fetch(`${API_BASE_URL}/restaurants/my-restaurants`, {
-      headers: {
-        'Content-Type': 'application/json',
-        ...(token ? { Authorization: `Bearer ${token}` } : {}),
-      },
+      headers: this.getHeaders(token),
     });
     const json = await res.json();
     if (!res.ok) throw new Error(json.message || 'Failed to fetch restaurants');
     return json.data || json || [];
+  }
+
+  static async updateOutletSettings(
+    restaurantId: string,
+    data: {
+      isAcceptingOrders?: boolean;
+      isDeliveryEnabled?: boolean;
+      isDineInEnabled?: boolean;
+      isTakeawayEnabled?: boolean;
+      labels?: string[];
+    },
+    token?: string,
+  ): Promise<any> {
+    const res = await fetch(`${API_BASE_URL}/restaurants/${restaurantId}/profile`, {
+      method: 'PUT',
+      headers: this.getHeaders(token),
+      body: JSON.stringify(data),
+    });
+    const json = await res.json();
+    if (!res.ok) throw new Error(json.message || 'Failed to update outlet settings');
+    return json.data || json;
+  }
+
+  static async fetchStaff(restaurantId: string, token?: string): Promise<any[]> {
+    const res = await fetch(`${API_BASE_URL}/restaurants/${restaurantId}/staff`, {
+      headers: this.getHeaders(token),
+    });
+    const json = await res.json();
+    if (!res.ok) throw new Error(json.message || 'Failed to fetch outlet staff');
+    return json.data || json || [];
+  }
+
+  static async addStaff(
+    restaurantId: string,
+    data: {
+      userIdentifier: string;
+      role: 'MANAGER' | 'KITCHEN_STAFF' | 'STAFF';
+      firstName?: string;
+      lastName?: string;
+      phone?: string;
+      password?: string;
+    },
+    token?: string,
+  ): Promise<any> {
+    const res = await fetch(`${API_BASE_URL}/restaurants/${restaurantId}/staff`, {
+      method: 'POST',
+      headers: this.getHeaders(token),
+      body: JSON.stringify(data),
+    });
+    const json = await res.json();
+    if (!res.ok) throw new Error(json.message || 'Failed to create outlet staff');
+    return json.data || json;
+  }
+
+  static async removeStaff(
+    restaurantId: string,
+    targetUserId: string,
+    token?: string,
+  ): Promise<void> {
+    const res = await fetch(`${API_BASE_URL}/restaurants/${restaurantId}/staff/${targetUserId}`, {
+      method: 'DELETE',
+      headers: this.getHeaders(token),
+    });
+    const json = await res.json();
+    if (!res.ok) throw new Error(json.message || 'Failed to remove staff member');
   }
 }
 
@@ -322,6 +505,18 @@ export interface TableQrInfo {
   hasActiveToken: boolean;
   activeTokenHash: string | null;
   generatedAt: string | null;
+  activeOrdersCount?: number;
+  activeOrderNumbers?: string[];
+}
+
+export interface TableAlert {
+  id: string;
+  restaurantId: string;
+  tableId: string;
+  tableNumber: string;
+  alertType: 'CALL_WAITER' | 'REQUEST_BILL';
+  createdAt: string;
+  acknowledged: boolean;
 }
 
 export class TableQrApiClient {
@@ -333,7 +528,10 @@ export class TableQrApiClient {
   }
 
   static async fetchTables(restaurantId: string, token?: string): Promise<TableQrInfo[]> {
-    const res = await fetch(`${API_BASE_URL}/restaurants/${restaurantId}/tables`, {
+    const endpoint = token
+      ? `${API_BASE_URL}/restaurants/${restaurantId}/tables/all`
+      : `${API_BASE_URL}/restaurants/${restaurantId}/tables`;
+    const res = await fetch(endpoint, {
       headers: this.getHeaders(token),
     });
     const json = await res.json();
@@ -450,6 +648,25 @@ export class TableQrApiClient {
     });
     const json = await res.json();
     if (!res.ok) throw new Error(json.message || 'Failed to revoke table QR tokens');
+    return json.data || json;
+  }
+
+  static async fetchTableAlerts(restaurantId: string, token?: string): Promise<TableAlert[]> {
+    const res = await fetch(`${API_BASE_URL}/restaurants/${restaurantId}/table-alerts`, {
+      headers: this.getHeaders(token),
+    });
+    const json = await res.json();
+    if (!res.ok) return [];
+    return Array.isArray(json) ? json : json.data || [];
+  }
+
+  static async acknowledgeTableAlert(restaurantId: string, alertId: string, token?: string) {
+    const res = await fetch(`${API_BASE_URL}/restaurants/${restaurantId}/table-alerts/${alertId}/ack`, {
+      method: 'PATCH',
+      headers: this.getHeaders(token),
+    });
+    const json = await res.json();
+    if (!res.ok) throw new Error(json.message || 'Failed to acknowledge table alert');
     return json.data || json;
   }
 }

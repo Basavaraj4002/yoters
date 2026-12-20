@@ -1,11 +1,13 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   KitchenOrder,
   OrderStatus,
   FulfilmentType,
   OrderApiClient,
+  TableAlert,
+  TableQrApiClient,
 } from '@/lib/api';
 import {
   ChefHat,
@@ -16,6 +18,11 @@ import {
   Utensils,
   ShoppingBag,
   RefreshCw,
+  Timer,
+  Share2,
+  Copy,
+  Ticket,
+  BellRing,
 } from 'lucide-react';
 
 interface KdsViewProps {
@@ -55,6 +62,83 @@ export function KdsView({
   const [riderTarget, setRiderTarget] = useState<KitchenOrder | null>(null);
   const [riderName, setRiderName] = useState('');
   const [riderPhone, setRiderPhone] = useState('');
+  const [nowMs, setNowMs] = useState<number>(() => Date.now());
+  const [tableAlerts, setTableAlerts] = useState<TableAlert[]>([]);
+
+  useEffect(() => {
+    const id = setInterval(() => setNowMs(Date.now()), 1000);
+    return () => clearInterval(id);
+  }, []);
+
+  useEffect(() => {
+    if (!restaurantId || !token) return;
+    let active = true;
+    const loadAlerts = async () => {
+      try {
+        const list = await TableQrApiClient.fetchTableAlerts(restaurantId, token);
+        if (active) setTableAlerts(list);
+      } catch {
+        // ignore
+      }
+    };
+    loadAlerts();
+    const id = setInterval(loadAlerts, 8000);
+    return () => {
+      active = false;
+      clearInterval(id);
+    };
+  }, [restaurantId, token]);
+
+  const handleAckAlert = async (alertId: string) => {
+    try {
+      await TableQrApiClient.acknowledgeTableAlert(restaurantId, alertId, token);
+      setTableAlerts((prev) => prev.filter((a) => a.id !== alertId));
+    } catch (err: any) {
+      onNotify(err.message || 'Failed to acknowledge alert', true);
+    }
+  };
+
+  const formatPrepTimer = (order: KitchenOrder) => {
+    const startMs = new Date(order.createdAt).getTime();
+    const elapsedSec = Math.max(0, Math.floor((nowMs - startMs) / 1000));
+    const mins = Math.floor(elapsedSec / 60);
+    const secs = elapsedSec % 60;
+    const targetMin = order.estimatedReadyAt
+      ? Math.max(5, Math.round((new Date(order.estimatedReadyAt).getTime() - startMs) / 60000))
+      : 20;
+    const isOverdue = mins >= targetMin;
+    const isWarning = !isOverdue && mins >= Math.max(1, targetMin - 5);
+    return {
+      label: `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`,
+      targetMin,
+      isOverdue,
+      isWarning,
+    };
+  };
+
+  const buildDeliveryShareText = (order: KitchenOrder) => {
+    const addr = order.deliveryDetail?.address;
+    const customerName =
+      `${order.user?.profile?.firstName || ''} ${order.user?.profile?.lastName || ''}`.trim() ||
+      'Customer';
+    const phone = order.deliveryDetail?.contactPhone || order.user?.phone || '';
+    const addressStr = addr
+      ? [addr.addressLine1, addr.landmark, addr.city, addr.pinCode].filter(Boolean).join(', ')
+      : 'Address attached in order';
+    const mapsUrl =
+      addr?.latitude != null && addr?.longitude != null
+        ? `https://maps.google.com/?q=${addr.latitude},${addr.longitude}`
+        : `https://maps.google.com/?q=${encodeURIComponent(addressStr)}`;
+    return [
+      `YOTERS Delivery #${order.orderNumber}`,
+      order.pickupCode ? `Token: ${order.pickupCode}` : null,
+      `Customer: ${customerName}${phone ? ` (${phone})` : ''}`,
+      `Address: ${addressStr}`,
+      `Location Pin: ${mapsUrl}`,
+    ]
+      .filter(Boolean)
+      .join('\n');
+  };
 
   const filtered = orders.filter((o) => {
     if (statusFilter !== 'ALL' && o.status !== statusFilter) return false;
@@ -114,6 +198,43 @@ export function KdsView({
   return (
     <div className="space-y-5">
       {/* Header & KPIs */}
+      {tableAlerts.length > 0 && (
+        <div className="space-y-2">
+          {tableAlerts.map((alert) => (
+            <div
+              key={alert.id}
+              className={`rounded-xl border p-3.5 flex flex-wrap items-center justify-between gap-3 ${
+                alert.alertType === 'REQUEST_BILL'
+                  ? 'bg-amber-50 border-amber-300 text-amber-900'
+                  : 'bg-rose-50 border-rose-300 text-rose-900'
+              }`}
+            >
+              <div className="flex items-center gap-2.5">
+                <BellRing className="w-4 h-4 shrink-0 animate-bounce" />
+                <div>
+                  <p className="text-xs font-extrabold">
+                    Table {alert.tableNumber} —{' '}
+                    {alert.alertType === 'REQUEST_BILL'
+                      ? 'Requested Bill'
+                      : 'Calling Waiter'}
+                  </p>
+                  <p className="text-[11px] opacity-80">
+                    Sent at {new Date(alert.createdAt).toLocaleTimeString()}
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => handleAckAlert(alert.id)}
+                className="px-3 py-1.5 rounded-lg bg-slate-900 text-white text-xs font-bold cursor-pointer hover:bg-slate-800"
+              >
+                Acknowledge
+              </button>
+            </div>
+          ))}
+        </div>
+      )}
+
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-xl font-bold text-slate-900">Live Kitchen Display (KDS)</h1>
@@ -220,6 +341,34 @@ export function KdsView({
                       {order.table ? `Table ${order.table.tableNumber}` : order.user?.profile?.firstName || 'Customer'} •{' '}
                       {new Date(order.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
                     </p>
+                    {(order.status === 'ACCEPTED' || order.status === 'PREPARING') && (() => {
+                      const t = formatPrepTimer(order);
+                      return (
+                        <div
+                          className={`mt-1.5 inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-mono font-bold ${
+                            t.isOverdue
+                              ? 'bg-red-100 text-red-700'
+                              : t.isWarning
+                                ? 'bg-amber-100 text-amber-800'
+                                : 'bg-indigo-50 text-indigo-700'
+                          }`}
+                        >
+                          <Timer className="w-3 h-3" />
+                          <span>
+                            {t.label} / {t.targetMin}m
+                          </span>
+                        </div>
+                      );
+                    })()}
+                    {order.pickupCode &&
+                      (order.status === 'READY_FOR_PICKUP' ||
+                        order.status === 'SERVED' ||
+                        order.status === 'OUT_FOR_DELIVERY') && (
+                        <div className="mt-1.5 inline-flex items-center gap-1 px-2.5 py-0.5 rounded-md bg-emerald-600 text-white text-[11px] font-extrabold tracking-wide">
+                          <Ticket className="w-3 h-3" />
+                          <span>TOKEN {order.pickupCode}</span>
+                        </div>
+                      )}
                   </div>
                   <span
                     className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${
@@ -250,6 +399,37 @@ export function KdsView({
                   <span>Total</span>
                   <span>₹{Math.round((order.totalAmountPaise || 0) / 100)}</span>
                 </div>
+
+                {order.fulfilmentType === 'DELIVERY' && order.deliveryDetail?.address && (
+                  <div className="p-2.5 rounded-lg bg-slate-50 border border-slate-200 space-y-2">
+                    <p className="text-[11px] text-slate-600 leading-snug">
+                      <span className="font-bold text-slate-800">Deliver to: </span>
+                      {order.deliveryDetail.address.addressLine1}, {order.deliveryDetail.address.city}
+                    </p>
+                    <div className="flex gap-1.5">
+                      <a
+                        href={`https://wa.me/?text=${encodeURIComponent(buildDeliveryShareText(order))}`}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="flex-1 inline-flex items-center justify-center gap-1 py-1.5 px-2 rounded-lg bg-[#25D366] hover:bg-[#1EBE5D] text-white text-[11px] font-bold transition-colors"
+                      >
+                        <Share2 className="w-3 h-3" />
+                        <span>Share WhatsApp</span>
+                      </a>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          navigator.clipboard?.writeText(buildDeliveryShareText(order));
+                          onNotify(`Copied delivery location for #${order.orderNumber}`);
+                        }}
+                        className="inline-flex items-center justify-center gap-1 py-1.5 px-2.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-100 text-slate-700 text-[11px] font-semibold cursor-pointer"
+                      >
+                        <Copy className="w-3 h-3" />
+                        <span>Copy</span>
+                      </button>
+                    </div>
+                  </div>
+                )}
 
                 {/* Action Buttons */}
                 <div className="flex flex-wrap gap-2">

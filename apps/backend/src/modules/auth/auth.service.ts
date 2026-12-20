@@ -208,6 +208,74 @@ export class AuthService {
     };
   }
 
+  async createGuestSession(
+    rawName: string,
+    rawPhone: string,
+    userAgent?: string,
+    ipAddress?: string,
+  ): Promise<{ accessToken: string; refreshToken: string; user: any }> {
+    const cleanDigits = (rawPhone || '').replace(/\D/g, '');
+    if (cleanDigits.length < 10) {
+      throw new BadRequestException('Please enter a valid 10-digit phone number.');
+    }
+    const phone = cleanDigits.length === 10 ? `+91${cleanDigits}` : `+${cleanDigits}`;
+    const nameParts = (rawName || 'Guest Diner').trim().split(/\s+/);
+    const firstName = nameParts[0] || 'Guest';
+    const lastName = nameParts.slice(1).join(' ') || null;
+
+    let user = await this.prisma.user.findUnique({
+      where: { phone },
+      include: { profile: true },
+    });
+
+    if (!user) {
+      user = await this.prisma.user.create({
+        data: {
+          phone,
+          phoneVerified: true,
+          role: UserRole.CUSTOMER,
+          status: UserStatus.ACTIVE,
+          profile: {
+            create: {
+              firstName,
+              ...(lastName ? { lastName } : {}),
+            },
+          },
+          cart: {
+            create: {},
+          },
+        },
+        include: { profile: true },
+      });
+    } else if (!user.profile?.firstName && firstName) {
+      await this.prisma.userProfile.upsert({
+        where: { userId: user.id },
+        update: { firstName, ...(lastName ? { lastName } : {}) },
+        create: { userId: user.id, firstName, ...(lastName ? { lastName } : {}) },
+      });
+      user = await this.prisma.user.findUnique({
+        where: { id: user.id },
+        include: { profile: true },
+      }) as typeof user;
+    }
+
+    const tokens = await this.generateUserSession(user.id, user.role, userAgent, ipAddress);
+
+    return {
+      accessToken: tokens.accessToken,
+      refreshToken: tokens.refreshToken,
+      user: {
+        id: user.id,
+        phone: user.phone,
+        email: user.email,
+        role: user.role,
+        profile: user.profile,
+        firstName: user.profile?.firstName || firstName,
+        lastName: user.profile?.lastName || lastName,
+      },
+    };
+  }
+
   // ----------------------------------------------------
   // EMAIL / PASSWORD WORKFLOWS
   // ----------------------------------------------------

@@ -9,16 +9,25 @@ import {
   Landmark,
   LogOut,
   Store,
+  Settings,
+  LayoutGrid,
 } from 'lucide-react';
 
-export type RestaurantTab = 'KDS' | 'ITEMS' | 'CATEGORIES' | 'TABLES' | 'FINANCE';
+export type RestaurantTab = 'OVERVIEW' | 'KDS' | 'ITEMS' | 'CATEGORIES' | 'TABLES' | 'FINANCE' | 'SETTINGS';
 
 interface SidebarProps {
   activeTab: RestaurantTab;
   onSelectTab: (tab: RestaurantTab) => void;
-  restaurants: Array<{ id: string; name: string; city?: string }>;
+  restaurants: Array<{
+    id: string;
+    name: string;
+    city?: string;
+    role?: string;
+    isAcceptingOrders?: boolean;
+  }>;
   selectedRestaurantId: string;
   onChangeRestaurant: (id: string) => void;
+  onToggleOpen?: () => void;
   pendingOrdersCount: number;
   ownerName: string;
   onLogout: () => void;
@@ -30,17 +39,24 @@ export function Sidebar({
   restaurants,
   selectedRestaurantId,
   onChangeRestaurant,
+  onToggleOpen,
   pendingOrdersCount,
   ownerName,
   onLogout,
 }: SidebarProps) {
+  const isOwner = restaurants.some((r) => r.role === 'OWNER');
   const navItems: Array<{ id: RestaurantTab; label: string; icon: any; badge?: number }> = [
+    ...(isOwner
+      ? [{ id: 'OVERVIEW' as RestaurantTab, label: `All Outlets (${restaurants.length})`, icon: LayoutGrid }]
+      : []),
     { id: 'KDS', label: 'Live Kitchen (KDS)', icon: ChefHat, badge: pendingOrdersCount },
     { id: 'ITEMS', label: 'Menu Items', icon: UtensilsCrossed },
     { id: 'CATEGORIES', label: 'Categories', icon: FolderKanban },
     { id: 'TABLES', label: 'Tables & QR', icon: QrCode },
     { id: 'FINANCE', label: 'Payouts & Ledger', icon: Landmark },
+    { id: 'SETTINGS', label: 'Outlet & Team', icon: Settings },
   ];
+  const activeOutlet = restaurants.find((r) => r.id === selectedRestaurantId);
 
   return (
     <aside className="w-60 bg-[#111622] text-slate-300 flex flex-col shrink-0 min-h-screen sticky top-0 z-20 border-r border-slate-800/60 select-none">
@@ -56,12 +72,19 @@ export function Sidebar({
           </div>
         </div>
 
-        {/* Restaurant Selector */}
+        {/* Restaurant Selector & Open/Closed Quick Switch */}
         {restaurants.length > 0 && (
-          <div className="mt-3">
-            <label className="text-[10px] uppercase tracking-wider text-slate-500 font-semibold flex items-center gap-1 mb-1">
-              <Store className="w-3 h-3" /> Active Outlet
-            </label>
+          <div className="mt-3 space-y-2">
+            <div className="flex items-center justify-between">
+              <label className="text-[10px] uppercase tracking-wider text-slate-500 font-semibold flex items-center gap-1">
+                <Store className="w-3 h-3" /> Active Outlet
+              </label>
+              {activeOutlet?.role && (
+                <span className="text-[9px] px-1.5 py-0.5 rounded bg-slate-800 text-slate-300 font-bold">
+                  {activeOutlet.role}
+                </span>
+              )}
+            </div>
             <select
               value={selectedRestaurantId}
               onChange={(e) => onChangeRestaurant(e.target.value)}
@@ -73,6 +96,20 @@ export function Sidebar({
                 </option>
               ))}
             </select>
+            {activeOutlet && onToggleOpen && (
+              <button
+                type="button"
+                onClick={onToggleOpen}
+                className={`w-full py-1.5 px-2.5 rounded-lg text-[11px] font-bold flex items-center justify-between cursor-pointer transition-colors ${
+                  activeOutlet.isAcceptingOrders
+                    ? 'bg-emerald-500/15 text-emerald-400 border border-emerald-500/30'
+                    : 'bg-red-500/15 text-red-400 border border-red-500/30'
+                }`}
+              >
+                <span>{activeOutlet.isAcceptingOrders ? '● Outlet OPEN' : '○ Outlet CLOSED'}</span>
+                <span className="text-[10px] underline">Switch</span>
+              </button>
+            )}
           </div>
         )}
       </div>

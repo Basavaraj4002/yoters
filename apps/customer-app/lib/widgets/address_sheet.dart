@@ -1,6 +1,10 @@
+import 'dart:async';
+import 'dart:convert';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:geocoding/geocoding.dart';
 import 'package:geolocator/geolocator.dart';
+import 'package:http/http.dart' as http;
 import '../core/theme/app_theme.dart';
 import '../models/restaurant_model.dart';
 import '../state/app_state_scope.dart';
@@ -383,12 +387,14 @@ Future<void> showAddressFormSheet(
       return StatefulBuilder(
         builder: (ctx, setSheetState) {
           Future<void> detectCurrentGpsAddress() async {
+            if (!ctx.mounted) return;
             setSheetState(() {
               isLocating = true;
               formError = null;
             });
             try {
-              final enabled = await Geolocator.isLocationServiceEnabled();
+              final enabled = await Geolocator.isLocationServiceEnabled()
+                  .timeout(const Duration(seconds: 3), onTimeout: () => false);
               if (!enabled) {
                 throw Exception('Location services are disabled on device.');
               }
@@ -400,35 +406,123 @@ Future<void> showAddressFormSheet(
                   perm == LocationPermission.deniedForever) {
                 throw Exception('Location permission denied.');
               }
-              final pos = await Geolocator.getCurrentPosition(
-                locationSettings: const LocationSettings(
-                  accuracy: LocationAccuracy.high,
-                  timeLimit: Duration(seconds: 8),
-                ),
-              );
-              gpsLat = pos.latitude;
-              gpsLng = pos.longitude;
-              final placemarks = await placemarkFromCoordinates(
-                pos.latitude,
-                pos.longitude,
-              );
-              if (placemarks.isNotEmpty) {
-                final p = placemarks.first;
-                final street = [p.name, p.street]
-                    .where((s) => s != null && s.trim().isNotEmpty)
-                    .toSet()
-                    .join(', ');
-                if (street.isNotEmpty && line1Ctrl.text.trim().isEmpty) {
-                  line1Ctrl.text = street;
+
+              Position? pos;
+              try {
+                pos = await Geolocator.getLastKnownPosition();
+              } catch (_) {}
+
+              if (pos == null) {
+                try {
+                  final LocationSettings settings = !kIsWeb &&
+                          defaultTargetPlatform == TargetPlatform.android
+                      ? AndroidSettings(
+                          accuracy: LocationAccuracy.medium,
+                          forceLocationManager: true,
+                          timeLimit: const Duration(seconds: 6),
+                        )
+                      : const LocationSettings(
+                          accuracy: LocationAccuracy.medium,
+                          timeLimit: Duration(seconds: 6),
+                        );
+                  pos = await Geolocator.getCurrentPosition(
+                    locationSettings: settings,
+                  ).timeout(const Duration(seconds: 7));
+                } catch (_) {
+                  pos = null;
                 }
-                if ((p.subLocality ?? '').isNotEmpty) {
-                  line2Ctrl.text = p.subLocality!;
+              }
+
+              final double? lat = pos?.latitude ?? discovery.currentLat;
+              final double? lng = pos?.longitude ?? discovery.currentLng;
+
+              if (lat == null || lng == null) {
+                throw Exception(
+                  'Unable to get GPS coordinates. Please enter address manually.',
+                );
+              }
+
+              gpsLat = lat;
+              gpsLng = lng;
+
+              bool filled = false;
+              // 1. Try native geocoding with short timeout (safe against emulator Geocoder crashes)
+              try {
+                final placemarks = await placemarkFromCoordinates(lat, lng)
+                    .timeout(const Duration(seconds: 3));
+                if (placemarks.isNotEmpty && ctx.mounted) {
+                  final p = placemarks.first;
+                  final street = [p.name, p.street]
+                      .where((s) => s != null && s.trim().isNotEmpty)
+                      .toSet()
+                      .join(', ');
+                  if (street.isNotEmpty && line1Ctrl.text.trim().isEmpty) {
+                    line1Ctrl.text = street;
+                  }
+                  if ((p.subLocality ?? '').isNotEmpty) {
+                    line2Ctrl.text = p.subLocality!;
+                  }
+                  if ((p.locality ?? '').isNotEmpty) {
+                    cityCtrl.text = p.locality!;
+                  }
+                  if ((p.postalCode ?? '').isNotEmpty) {
+                    pinCtrl.text = p.postalCode!;
+                  }
+                  filled = true;
                 }
-                if ((p.locality ?? '').isNotEmpty) {
-                  cityCtrl.text = p.locality!;
-                }
-                if ((p.postalCode ?? '').isNotEmpty) {
-                  pinCtrl.text = p.postalCode!;
+              } catch (_) {
+                // Native Geocoder unavailable on emulator — fall back to Nominatim HTTP
+              }
+
+              // 2. Fallback: OpenStreetMap Nominatim reverse geocoding
+              if (!filled) {
+                try {
+                  final uri = Uri.parse(
+                    'https://nominatim.openstreetmap.org/reverse?format=json&lat=$lat&lon=$lng&addressdetails=1',
+                  );
+                  final res = await http.get(
+                    uri,
+                    headers: {'User-Agent': 'YotersCustomerApp/1.0'},
+                  ).timeout(const Duration(seconds: 5));
+                  if (res.statusCode == 200 && ctx.mounted) {
+                    final decoded =
+                        jsonDecode(res.body) as Map<String, dynamic>;
+                    final addr =
+                        (decoded['address'] as Map<String, dynamic>?) ?? {};
+                    final road = (addr['road'] ??
+                            addr['neighbourhood'] ??
+                            addr['suburb'] ??
+                            '')
+                        .toString()
+                        .trim();
+                    final suburb =
+                        (addr['suburb'] ?? addr['city_district'] ?? '')
+                            .toString()
+                            .trim();
+                    final city = (addr['city'] ??
+                            addr['town'] ??
+                            addr['state_district'] ??
+                            'Bengaluru')
+                        .toString()
+                        .trim();
+                    final postcode =
+                        (addr['postcode'] ?? '').toString().trim();
+
+                    if (road.isNotEmpty && line1Ctrl.text.trim().isEmpty) {
+                      line1Ctrl.text = road;
+                    }
+                    if (suburb.isNotEmpty) {
+                      line2Ctrl.text = suburb;
+                    }
+                    if (city.isNotEmpty) {
+                      cityCtrl.text = city;
+                    }
+                    if (postcode.isNotEmpty) {
+                      pinCtrl.text = postcode;
+                    }
+                  }
+                } catch (_) {
+                  // Coordinates are still saved even if reverse-geocoding is offline
                 }
               }
             } catch (e) {

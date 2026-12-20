@@ -26,6 +26,7 @@ import { SetOperatingHoursDto } from './dto/set-operating-hours.dto';
 import { UploadDocumentDto } from './dto/upload-document.dto';
 import { AddStaffDto } from './dto/staff-management.dto';
 import { CreateTableDto, UpdateTableDto, UpdateTableStatusDto } from './dto/table-management.dto';
+import { CreateOutletDto } from './dto/create-outlet.dto';
 
 @ApiTags('Restaurant Onboarding & Management')
 @ApiBearerAuth('access-token')
@@ -50,6 +51,23 @@ export class RestaurantsController {
   @ApiOperation({ summary: 'List all restaurants where caller has ownership or staff role' })
   async getMyRestaurants(@CurrentUser('id') userId: string) {
     return this.restaurantsService.getMyRestaurants(userId);
+  }
+
+  @Get('owner/overview')
+  @ApiOperation({ summary: 'Get overall and per-outlet metrics, staff, and recent orders across all owned outlets' })
+  async getOwnerOverview(@CurrentUser('id') userId: string) {
+    return this.restaurantsService.getOwnerOverview(userId);
+  }
+
+  @Post('owner/outlets')
+  @HttpCode(HttpStatus.CREATED)
+  @ApiOperation({ summary: 'Quick-add a new outlet/branch under the current owner with optional manager login' })
+  async createOwnerOutlet(
+    @CurrentUser('id') userId: string,
+    @Body() dto: CreateOutletDto,
+    @Req() req: Request,
+  ) {
+    return this.restaurantsService.createOwnerOutlet(userId, dto, req.ip);
   }
 
   @Public()
@@ -221,6 +239,49 @@ export class RestaurantsController {
     @Req() req: Request,
   ) {
     return this.restaurantsService.removeStaff(restaurantId, userId, targetUserId, req.ip);
+  }
+
+  @UseGuards(TenantGuard)
+  @Delete(':id')
+  @ApiOperation({ summary: 'Delete or archive an outlet when owner has more than one outlet (Owner only)' })
+  async deleteOutlet(
+    @Param('id') restaurantId: string,
+    @CurrentUser('id') userId: string,
+    @Req() req: Request,
+  ) {
+    return this.restaurantsService.deleteOutlet(restaurantId, userId, req.ip);
+  }
+
+  @Public()
+  @Post('public/tables/:tableId/alert')
+  @HttpCode(HttpStatus.CREATED)
+  @ApiOperation({ summary: 'Send a Call Waiter or Request Bill alert from a table QR session to KDS' })
+  async createTableAlert(
+    @Param('tableId') tableId: string,
+    @Body() body: { restaurantId: string; tableNumber?: string; alertType: 'CALL_WAITER' | 'REQUEST_BILL' },
+  ) {
+    return this.restaurantsService.createTableAlert(tableId, body);
+  }
+
+  @UseGuards(TenantGuard)
+  @Get(':id/table-alerts')
+  @ApiOperation({ summary: 'List active Waiter / Bill request alerts for a restaurant KDS' })
+  async getTableAlerts(
+    @Param('id') restaurantId: string,
+    @CurrentUser('id') userId: string,
+  ) {
+    return this.restaurantsService.getTableAlerts(restaurantId, userId);
+  }
+
+  @UseGuards(TenantGuard)
+  @Patch(':id/table-alerts/:alertId/ack')
+  @ApiOperation({ summary: 'Acknowledge/dismiss a table alert in KDS' })
+  async acknowledgeTableAlert(
+    @Param('id') restaurantId: string,
+    @Param('alertId') alertId: string,
+    @CurrentUser('id') userId: string,
+  ) {
+    return this.restaurantsService.acknowledgeTableAlert(restaurantId, alertId, userId);
   }
 }
 

@@ -278,7 +278,10 @@ model Restaurant {
   commissionRatePercentage Decimal          @default(10.00) @map("commission_rate_percentage") @db.Decimal(5, 2)
   maxDeliveryRadiusKm      Decimal          @default(8.00) @map("max_delivery_radius_km") @db.Decimal(4, 2)
   isDeliveryEnabled        Boolean          @default(true) @map("is_delivery_enabled")
+  isDineInEnabled          Boolean          @default(true) @map("is_dine_in_enabled")
+  isTakeawayEnabled        Boolean          @default(true) @map("is_takeaway_enabled")
   deliveryFeePaise         Int              @default(0) @map("delivery_fee_paise")
+  labels                   String[]         @default([])
   createdAt                DateTime         @default(now()) @map("created_at") @db.Timestamptz
   updatedAt                DateTime         @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
 
