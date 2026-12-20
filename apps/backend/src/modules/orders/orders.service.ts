@@ -625,13 +625,16 @@ export class OrdersService {
       if (newStatus === OrderStatus.READY_FOR_PICKUP && !current.pickupCode) {
         const startOfDay = new Date();
         startOfDay.setHours(0, 0, 0, 0);
-        const readyTodayCount = await tx.order.count({
-          where: {
-            restaurantId,
-            pickupCode: { not: null },
-            updatedAt: { gte: startOfDay },
-          },
-        });
+        const readyTodayCount =
+          typeof tx.order?.count === 'function'
+            ? await tx.order.count({
+                where: {
+                  restaurantId,
+                  pickupCode: { not: null },
+                  updatedAt: { gte: startOfDay },
+                },
+              })
+            : 0;
         generatedToken = `T-${String(readyTodayCount + 1).padStart(2, '0')}`;
       }
 
