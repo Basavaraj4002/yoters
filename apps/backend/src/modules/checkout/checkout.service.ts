@@ -215,11 +215,15 @@ export class CheckoutService {
           existing.paymentMethod === PaymentMethod.ONLINE_RAZORPAY &&
           existing.payment?.gatewayOrderId
         ) {
+          const resolvedKeyId =
+            (await this.paymentsService.getPublicKeyId?.()) ||
+            this.configService.get<string>('razorpay.keyId') ||
+            'rzp_test_placeholderKey';
           existingGatewayOrder = {
             gatewayOrderId: existing.payment.gatewayOrderId,
             amountPaise: existing.totalAmountPaise,
             currency: 'INR',
-            keyId: this.configService.get<string>('razorpay.keyId') || 'rzp_test_placeholderKey',
+            keyId: resolvedKeyId,
           };
         }
 

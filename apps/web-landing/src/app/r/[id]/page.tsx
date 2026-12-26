@@ -26,7 +26,28 @@ import {
   AlertTriangle,
   QrCode,
   Sparkles,
+  CreditCard,
+  Banknote,
 } from 'lucide-react';
+
+function loadRazorpayCheckoutScript(): Promise<boolean> {
+  if (typeof window === 'undefined') return Promise.resolve(false);
+  if ((window as any).Razorpay) return Promise.resolve(true);
+  return new Promise((resolve) => {
+    const existing = document.querySelector('script[src="https://checkout.razorpay.com/v1/checkout.js"]');
+    if (existing) {
+      existing.addEventListener('load', () => resolve(Boolean((window as any).Razorpay)));
+      existing.addEventListener('error', () => resolve(false));
+      return;
+    }
+    const script = document.createElement('script');
+    script.src = 'https://checkout.razorpay.com/v1/checkout.js';
+    script.async = true;
+    script.onload = () => resolve(true);
+    script.onerror = () => resolve(false);
+    document.body.appendChild(script);
+  });
+}
 
 const API_BASE = process.env.NEXT_PUBLIC_API_URL || '/api/v1';
 
@@ -167,6 +188,7 @@ function RestaurantMenuOrderContent() {
   const [couponCode, setCouponCode] = useState('');
   const [couponDiscountPaise, setCouponDiscountPaise] = useState(0);
   const [couponMessage, setCouponMessage] = useState<string | null>(null);
+  const [paymentMethod, setPaymentMethod] = useState<'ONLINE_RAZORPAY' | 'CASH'>('ONLINE_RAZORPAY');
   const [submitting, setSubmitting] = useState(false);
   const [toast, setToast] = useState<{ msg: string; isError?: boolean } | null>(null);
 
@@ -404,7 +426,7 @@ function RestaurantMenuOrderContent() {
         },
         body: JSON.stringify({
           channel: isQrTableSession ? 'QR_WEB' : 'DIRECT_API',
-          paymentMethod: fulfilmentType === 'DELIVERY' ? 'COD' : 'CASH_AT_COUNTER',
+          paymentMethod,
           ...(couponCode.trim() && couponDiscountPaise > 0 ? { couponCode: couponCode.trim() } : {}),
           childOrders: [
             {
@@ -427,7 +449,88 @@ function RestaurantMenuOrderContent() {
       }
 
       const checkoutData = checkoutJson?.data || checkoutJson;
+      const checkoutId = checkoutData?.checkoutId || checkoutData?.id;
       const firstChild = checkoutData?.childOrders?.[0] || checkoutData?.orders?.[0];
+
+      if (paymentMethod === 'ONLINE_RAZORPAY') {
+        let gatewayOrder = checkoutData?.gatewayOrder;
+        if (!gatewayOrder?.gatewayOrderId && checkoutId) {
+          const orderRes = await fetch(`${API_BASE}/payments/create-order`, {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              Authorization: `Bearer ${accessToken}`,
+            },
+            body: JSON.stringify({ checkoutId }),
+          });
+          const orderJson = await orderRes.json();
+          if (!orderRes.ok) {
+            throw new Error(orderJson?.message || 'Failed to initialize Razorpay order');
+          }
+          gatewayOrder = orderJson?.data || orderJson;
+        }
+
+        const keyId = String(gatewayOrder?.keyId || '');
+        if (!keyId || keyId.includes('placeholder')) {
+          throw new Error(
+            'Razorpay API Key ID is not configured yet. Configure it in Admin Dashboard → Finance → Razorpay Keys, or switch to Cash.',
+          );
+        }
+
+        const scriptReady = await loadRazorpayCheckoutScript();
+        if (!scriptReady || !(window as any).Razorpay) {
+          throw new Error('Could not load Razorpay Web Checkout SDK.');
+        }
+
+        await new Promise<void>((resolve, reject) => {
+          const rzp = new (window as any).Razorpay({
+            key: keyId,
+            amount: gatewayOrder.amountPaise || payablePaise,
+            currency: gatewayOrder.currency || 'INR',
+            name: 'YOTERS',
+            description: `Order #${checkoutData?.checkoutCode || checkoutId}`,
+            order_id: gatewayOrder.gatewayOrderId,
+            prefill: {
+              name: guestName.trim(),
+              contact: guestPhone.trim(),
+            },
+            theme: { color: '#ff334b' },
+            modal: {
+              ondismiss: () => reject(new Error('Razorpay checkout closed before payment completed.')),
+            },
+            handler: async (response: any) => {
+              try {
+                const verifyRes = await fetch(`${API_BASE}/payments/verify`, {
+                  method: 'POST',
+                  headers: {
+                    'Content-Type': 'application/json',
+                    Authorization: `Bearer ${accessToken}`,
+                  },
+                  body: JSON.stringify({
+                    checkoutId,
+                    gatewayOrderId: response.razorpay_order_id || gatewayOrder.gatewayOrderId,
+                    gatewayPaymentId: response.razorpay_payment_id,
+                    gatewaySignature: response.razorpay_signature,
+                  }),
+                });
+                const verifyJson = await verifyRes.json();
+                if (!verifyRes.ok) {
+                  reject(new Error(verifyJson?.message || 'Payment signature verification failed'));
+                  return;
+                }
+                resolve();
+              } catch (verifyErr: any) {
+                reject(verifyErr);
+              }
+            },
+          });
+          rzp.on('payment.failed', (resp: any) => {
+            reject(new Error(resp?.error?.description || 'Razorpay payment failed'));
+          });
+          rzp.open();
+        });
+      }
+
       if (firstChild) {
         setActiveOrder(firstChild);
         setTrackingOpen(true);
@@ -436,9 +539,11 @@ function RestaurantMenuOrderContent() {
       updateCart(() => ({}));
       setCartOpen(false);
       notify(
-        isQrTableSession
-          ? `Order sent to kitchen for Table ${tableNo || ''}!`
-          : 'Order placed successfully!',
+        paymentMethod === 'ONLINE_RAZORPAY'
+          ? 'Payment confirmed & order sent to kitchen!'
+          : isQrTableSession
+            ? `Order sent to kitchen for Table ${tableNo || ''}!`
+            : 'Order placed successfully!',
       );
     } catch (err: any) {
       notify(err.message || 'Order failed', true);
@@ -1046,6 +1151,36 @@ function RestaurantMenuOrderContent() {
                         />
                       </div>
                     )}
+                    {/* Payment Method */}
+                    <div className="space-y-2 pt-1">
+                      <p className="text-xs font-bold text-slate-700">Payment Method</p>
+                      <div className="grid grid-cols-2 gap-2">
+                        <button
+                          type="button"
+                          onClick={() => setPaymentMethod('ONLINE_RAZORPAY')}
+                          className={`py-2.5 px-3 rounded-xl text-xs font-bold border flex items-center justify-center gap-1.5 cursor-pointer ${
+                            paymentMethod === 'ONLINE_RAZORPAY'
+                              ? 'bg-[#ff334b] text-white border-[#ff334b]'
+                              : 'bg-white text-slate-700 border-slate-200'
+                          }`}
+                        >
+                          <CreditCard className="w-3.5 h-3.5" />
+                          Razorpay Online
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setPaymentMethod('CASH')}
+                          className={`py-2.5 px-3 rounded-xl text-xs font-bold border flex items-center justify-center gap-1.5 cursor-pointer ${
+                            paymentMethod === 'CASH'
+                              ? 'bg-slate-900 text-white border-slate-900'
+                              : 'bg-white text-slate-700 border-slate-200'
+                          }`}
+                        >
+                          <Banknote className="w-3.5 h-3.5" />
+                          {fulfilmentType === 'DELIVERY' ? 'Cash on Delivery' : 'Pay Cash'}
+                        </button>
+                      </div>
+                    </div>
                   </form>
                 </>
               )}

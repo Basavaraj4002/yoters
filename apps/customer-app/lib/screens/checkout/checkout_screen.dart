@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../core/network/razorpay_checkout_service.dart';
 import '../../core/theme/app_theme.dart';
 import '../../models/cart_model.dart';
 import '../../models/restaurant_model.dart';
@@ -15,10 +16,13 @@ class CheckoutScreen extends StatefulWidget {
 
 class _CheckoutScreenState extends State<CheckoutScreen> {
   final TextEditingController _couponController = TextEditingController();
+  final RazorpayCheckoutService _razorpayService = RazorpayCheckoutService();
+  bool _isOpeningGateway = false;
 
   @override
   void dispose() {
     _couponController.dispose();
+    _razorpayService.dispose();
     super.dispose();
   }
 
@@ -662,21 +666,102 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
             ),
             child: SafeArea(
               child: ElevatedButton(
-                onPressed: checkout.isSubmitting
+                onPressed: (checkout.isSubmitting ||
+                        checkout.isVerifyingPayment ||
+                        _isOpeningGateway)
                     ? null
                     : () async {
                         final created = await checkout.submitCheckout(cart);
-                        if (created != null && context.mounted) {
-                          Navigator.pushReplacement(
-                            context,
-                            MaterialPageRoute(
-                              builder: (_) =>
-                                  CheckoutSuccessScreen(checkout: created),
-                            ),
-                          );
+                        if (created == null || !context.mounted) return;
+
+                        var finalCheckout = created;
+                        String? initialPaymentError;
+
+                        if (created.paymentMethod == 'ONLINE_RAZORPAY' &&
+                            created.paymentStatus != 'CAPTURED') {
+                          setState(() => _isOpeningGateway = true);
+                          try {
+                            final gatewayOrder = created.gatewayOrder ??
+                                await checkout.createPaymentOrder(created.id);
+
+                            if (gatewayOrder == null ||
+                                gatewayOrder.gatewayOrderId.isEmpty) {
+                              initialPaymentError = checkout.errorMessage ??
+                                  'Could not initialize Razorpay payment order.';
+                            } else if (RazorpayCheckoutService.isPlaceholderKey(
+                                gatewayOrder.keyId)) {
+                              initialPaymentError =
+                                  'Razorpay API Key ID is not configured yet (currently using placeholder). Configure your test/live key in Admin Dashboard → Finance → Razorpay Keys or .env, then tap Pay Now.';
+                            } else if (!RazorpayCheckoutService
+                                .isSupportedPlatform) {
+                              initialPaymentError =
+                                  'Native Razorpay SDK runs on Android/iOS devices.';
+                            } else {
+                              final merchantName = discovery
+                                      .paymentConfig['merchantName']
+                                      ?.toString() ??
+                                  'YOTERS';
+                              final rzpRes =
+                                  await _razorpayService.openCheckout(
+                                keyId: gatewayOrder.keyId,
+                                orderId: gatewayOrder.gatewayOrderId,
+                                amountPaise: gatewayOrder.amountPaise > 0
+                                    ? gatewayOrder.amountPaise
+                                    : created.totalAmountPaise,
+                                currency: gatewayOrder.currency,
+                                merchantName: merchantName,
+                                description:
+                                    'YOTERS Order #${created.checkoutNumber ?? created.id.substring(0, 8)}',
+                                email: auth.currentUser?.email,
+                                phone: auth.currentUser?.phone,
+                                customerName: auth.currentUser?.displayName,
+                              );
+
+                              if (rzpRes.success &&
+                                  rzpRes.paymentId != null &&
+                                  rzpRes.signature != null) {
+                                final verified =
+                                    await checkout.verifyRazorpayPayment(
+                                  checkoutId: created.id,
+                                  gatewayOrderId: rzpRes.orderId ??
+                                      gatewayOrder.gatewayOrderId,
+                                  gatewayPaymentId: rzpRes.paymentId!,
+                                  gatewaySignature: rzpRes.signature!,
+                                );
+                                if (verified) {
+                                  finalCheckout = created.copyWith(
+                                    paymentStatus: 'CAPTURED',
+                                  );
+                                } else {
+                                  initialPaymentError = checkout.errorMessage ??
+                                      'Payment verification failed.';
+                                }
+                              } else {
+                                initialPaymentError = rzpRes.errorMessage ??
+                                    'Razorpay payment was not completed.';
+                              }
+                            }
+                          } finally {
+                            if (mounted) {
+                              setState(() => _isOpeningGateway = false);
+                            }
+                          }
                         }
+
+                        if (!context.mounted) return;
+                        Navigator.pushReplacement(
+                          context,
+                          MaterialPageRoute(
+                            builder: (_) => CheckoutSuccessScreen(
+                              checkout: finalCheckout,
+                              initialPaymentError: initialPaymentError,
+                            ),
+                          ),
+                        );
                       },
-                child: checkout.isSubmitting
+                child: (checkout.isSubmitting ||
+                        checkout.isVerifyingPayment ||
+                        _isOpeningGateway)
                     ? const SizedBox(
                         height: 20,
                         width: 20,

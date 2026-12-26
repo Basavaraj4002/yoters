@@ -323,10 +323,24 @@ export class MenuService {
         preparationTimeMinutes: dto.preparationTimeMinutes ?? undefined,
         isAvailable: dto.isAvailable ?? undefined,
         isActive: dto.isActive ?? undefined,
+        ...(dto.imageUrls !== undefined
+          ? {
+              images: {
+                deleteMany: {},
+                create: dto.imageUrls
+                  .map((url) => url.trim())
+                  .filter((url) => url.length > 0)
+                  .map((url, idx) => ({
+                    imageUrl: url,
+                    displayOrder: idx,
+                  })),
+              },
+            }
+          : {}),
       },
       include: {
         category: true,
-        images: true,
+        images: { orderBy: { displayOrder: 'asc' } },
       },
     });
 

@@ -73,6 +73,7 @@ export interface SeedRestaurant {
   commissionRatePercentage: number;
   maxDeliveryRadiusKm: number;
   deliveryFeePaise: number;
+  labels?: string[];
   owner: SeedOwner;
   tables: SeedTable[];
   categories: SeedMenuCategory[];
@@ -1272,6 +1273,97 @@ export const BENGALURU_RESTAURANTS: SeedRestaurant[] = [
             description: 'Soft-centered fermented rice hoppers with fragrant coconut-milk stew',
             dietaryType: DietaryType.VEG,
             basePricePaise: 32000,
+            preparationTimeMinutes: 18,
+          },
+        ],
+      },
+    ],
+  },
+  {
+    name: 'Bombay Dine Restaurant',
+    slug: 'bombay-dine-restaurant',
+    legalName: 'Bombay Dine Hospitality Pvt Ltd',
+    fssaiLicenseNumber: '11220001000021',
+    gstin: '29AABCB9234A1Z9',
+    phone: '+919845099109',
+    email: 'orders@bombaydine.example.com',
+    addressLine1: 'Thammenahalli Village, Acharya College Road, Soladevanahalli',
+    postalCode: '560107',
+    latitude: 13.0812,
+    longitude: 77.4961,
+    commissionRatePercentage: 12,
+    maxDeliveryRadiusKm: 10,
+    deliveryFeePaise: 3000,
+    labels: ['Resto', 'Chinese', 'Biryani'],
+    owner: { email: 'owner.bombaydine@yoters.com', phone: '+919845099109', firstName: 'Imran', lastName: 'Khan' },
+    tables: [
+      { tableNumber: 'T-1', seatingCapacity: 2, sectionName: 'Main Hall' },
+      { tableNumber: 'T-2', seatingCapacity: 4, sectionName: 'Main Hall' },
+      { tableNumber: 'T-3', seatingCapacity: 4, sectionName: 'Main Hall' },
+      { tableNumber: 'T-4', seatingCapacity: 6, sectionName: 'Family Lounge' },
+      { tableNumber: 'T-5', seatingCapacity: 4, sectionName: 'Family Lounge' },
+      { tableNumber: 'T-6', seatingCapacity: 2, sectionName: 'Courtyard' },
+    ],
+    categories: [
+      {
+        name: 'Biryani & Rice',
+        description: 'Aromatic dum biryanis and classic rice bowls',
+        displayOrder: 1,
+        items: [
+          {
+            name: 'Bombay Chicken Dum Biryani',
+            description: 'Fragrant saffron basmati rice layered with spiced chicken and caramelized onions',
+            dietaryType: DietaryType.NON_VEG,
+            basePricePaise: 28000,
+            preparationTimeMinutes: 22,
+          },
+          {
+            name: 'Subz Paneer Dum Biryani',
+            description: 'Slow-cooked basmati rice with paneer cubes, garden vegetables, and mint raita',
+            dietaryType: DietaryType.VEG,
+            basePricePaise: 24000,
+            preparationTimeMinutes: 20,
+          },
+        ],
+      },
+      {
+        name: 'Indo-Chinese Specials',
+        description: 'Wok-tossed noodles, fried rice, and crispy starters',
+        displayOrder: 2,
+        items: [
+          {
+            name: 'Chicken Schezwan Fried Rice',
+            description: 'Smoky wok-tossed rice with fiery house Schezwan sauce and tender chicken',
+            dietaryType: DietaryType.NON_VEG,
+            basePricePaise: 22000,
+            preparationTimeMinutes: 15,
+          },
+          {
+            name: 'Veg Hakka Noodles & Chilli Paneer',
+            description: 'Classic street-style hakka noodles paired with spicy chilli paneer gravy',
+            dietaryType: DietaryType.VEG,
+            basePricePaise: 21000,
+            preparationTimeMinutes: 15,
+          },
+        ],
+      },
+      {
+        name: 'Resto Grills & Curries',
+        description: 'Rich Mughlai gravies and freshly baked breads',
+        displayOrder: 3,
+        items: [
+          {
+            name: 'Butter Chicken with Garlic Naan',
+            description: 'Creamy tomato-fenugreek chicken curry served with two crisp buttered garlic naans',
+            dietaryType: DietaryType.NON_VEG,
+            basePricePaise: 32000,
+            preparationTimeMinutes: 20,
+          },
+          {
+            name: 'Paneer Tikka Masala',
+            description: 'Char-grilled cottage cheese simmered in spiced onion-tomato gravy',
+            dietaryType: DietaryType.VEG,
+            basePricePaise: 27000,
             preparationTimeMinutes: 18,
           },
         ],

@@ -11,6 +11,7 @@ class CheckoutProvider extends ChangeNotifier {
   bool _isSubmitting = false;
   bool _isValidating = false;
   bool _isApplyingCoupon = false;
+  bool _isVerifyingPayment = false;
   String? _errorMessage;
   String? _couponError;
   String? _appliedCouponCode;
@@ -26,6 +27,7 @@ class CheckoutProvider extends ChangeNotifier {
   bool get isSubmitting => _isSubmitting;
   bool get isValidating => _isValidating;
   bool get isApplyingCoupon => _isApplyingCoupon;
+  bool get isVerifyingPayment => _isVerifyingPayment;
   String? get errorMessage => _errorMessage;
   String? get couponError => _couponError;
   String? get appliedCouponCode => _appliedCouponCode;
@@ -323,5 +325,76 @@ class CheckoutProvider extends ChangeNotifier {
       notifyListeners();
       return null;
     }
+  }
+
+  Future<GatewayOrderModel?> createPaymentOrder(String checkoutId) async {
+    _errorMessage = null;
+    notifyListeners();
+    try {
+      final response = await _apiClient.post(
+        'payments/create-order',
+        body: {'checkoutId': checkoutId},
+      );
+      final dynamic map =
+          (response is Map<String, dynamic> && response['data'] is Map<String, dynamic>)
+              ? response['data']
+              : response;
+      if (map is Map<String, dynamic>) {
+        final gatewayOrder = GatewayOrderModel.fromJson(map);
+        if (_lastCreatedCheckout?.id == checkoutId) {
+          _lastCreatedCheckout =
+              _lastCreatedCheckout?.copyWith(gatewayOrder: gatewayOrder);
+        }
+        notifyListeners();
+        return gatewayOrder;
+      }
+      return null;
+    } catch (e) {
+      _errorMessage = e is ApiException ? e.message : e.toString();
+      notifyListeners();
+      return null;
+    }
+  }
+
+  Future<bool> verifyRazorpayPayment({
+    required String checkoutId,
+    required String gatewayOrderId,
+    required String gatewayPaymentId,
+    required String gatewaySignature,
+  }) async {
+    _isVerifyingPayment = true;
+    _errorMessage = null;
+    notifyListeners();
+
+    try {
+      await _apiClient.post(
+        'payments/verify',
+        body: {
+          'checkoutId': checkoutId,
+          'gatewayOrderId': gatewayOrderId,
+          'gatewayPaymentId': gatewayPaymentId,
+          'gatewaySignature': gatewaySignature,
+        },
+      );
+
+      if (_lastCreatedCheckout?.id == checkoutId) {
+        _lastCreatedCheckout =
+            _lastCreatedCheckout?.copyWith(paymentStatus: 'CAPTURED');
+      }
+
+      _isVerifyingPayment = false;
+      notifyListeners();
+      return true;
+    } catch (e) {
+      _errorMessage = e is ApiException ? e.message : e.toString();
+      _isVerifyingPayment = false;
+      notifyListeners();
+      return false;
+    }
+  }
+
+  void setErrorMessage(String? message) {
+    _errorMessage = message;
+    notifyListeners();
   }
 }

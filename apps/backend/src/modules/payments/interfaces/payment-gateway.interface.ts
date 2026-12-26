@@ -41,6 +41,8 @@ export interface GatewayPaymentDetails {
 }
 
 export interface IPaymentGateway {
+  refreshCredentials?(): Promise<void>;
+  getPublicKeyId?(): string;
   createOrder(params: CreateGatewayOrderParams): Promise<GatewayOrderResult>;
   verifyPaymentSignature(params: VerifySignatureParams): boolean;
   verifyWebhookSignature(rawBody: string | Buffer, signature: string): boolean;

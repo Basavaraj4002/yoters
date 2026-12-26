@@ -227,6 +227,29 @@ class ChildOrderModel {
   }
 }
 
+class GatewayOrderModel {
+  final String gatewayOrderId;
+  final int amountPaise;
+  final String currency;
+  final String keyId;
+
+  GatewayOrderModel({
+    required this.gatewayOrderId,
+    required this.amountPaise,
+    this.currency = 'INR',
+    required this.keyId,
+  });
+
+  factory GatewayOrderModel.fromJson(Map<String, dynamic> json) {
+    return GatewayOrderModel(
+      gatewayOrderId: json['gatewayOrderId'] as String? ?? '',
+      amountPaise: (json['amountPaise'] as num?)?.toInt() ?? 0,
+      currency: json['currency'] as String? ?? 'INR',
+      keyId: json['keyId'] as String? ?? '',
+    );
+  }
+}
+
 class CheckoutModel {
   final String id;
   final String? checkoutNumber;
@@ -235,6 +258,7 @@ class CheckoutModel {
   final String paymentStatus;
   final String paymentMethod;
   final List<ChildOrderModel> childOrders;
+  final GatewayOrderModel? gatewayOrder;
   final DateTime createdAt;
 
   CheckoutModel({
@@ -245,12 +269,32 @@ class CheckoutModel {
     required this.paymentStatus,
     required this.paymentMethod,
     this.childOrders = const [],
+    this.gatewayOrder,
     required this.createdAt,
   });
 
+  CheckoutModel copyWith({
+    String? paymentStatus,
+    GatewayOrderModel? gatewayOrder,
+  }) {
+    return CheckoutModel(
+      id: id,
+      checkoutNumber: checkoutNumber,
+      userId: userId,
+      totalAmountPaise: totalAmountPaise,
+      paymentStatus: paymentStatus ?? this.paymentStatus,
+      paymentMethod: paymentMethod,
+      childOrders: childOrders,
+      gatewayOrder: gatewayOrder ?? this.gatewayOrder,
+      createdAt: createdAt,
+    );
+  }
+
   String get formattedTotal {
     final double rupees = totalAmountPaise / 100.0;
-    return '₹${rupees.toStringAsFixed(0)}';
+    return rupees == rupees.roundToDouble()
+        ? '₹${rupees.toInt()}'
+        : '₹${rupees.toStringAsFixed(2)}';
   }
 
   factory CheckoutModel.fromJson(Map<String, dynamic> json) {
@@ -264,6 +308,7 @@ class CheckoutModel {
 
     final id = json['checkoutId'] as String? ?? json['id'] as String? ?? '';
     final code = json['checkoutCode'] as String? ?? json['checkoutNumber'] as String?;
+    final rawGateway = json['gatewayOrder'];
 
     return CheckoutModel(
       id: id,
@@ -273,6 +318,9 @@ class CheckoutModel {
       paymentStatus: json['paymentStatus'] as String? ?? 'PENDING',
       paymentMethod: json['paymentMethod'] as String? ?? 'ONLINE_RAZORPAY',
       childOrders: orders,
+      gatewayOrder: rawGateway is Map<String, dynamic>
+          ? GatewayOrderModel.fromJson(rawGateway)
+          : null,
       createdAt: json['createdAt'] != null
           ? DateTime.parse(json['createdAt'] as String)
           : DateTime.now(),

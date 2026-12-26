@@ -34,6 +34,15 @@ export class PaymentsService {
     private readonly ledgerService?: LedgerService,
   ) {}
 
+  async getPublicKeyId(): Promise<string> {
+    await this.paymentGateway.refreshCredentials?.();
+    return (
+      this.paymentGateway.getPublicKeyId?.() ||
+      this.configService?.get<string>('razorpay.keyId') ||
+      'rzp_test_placeholderKey'
+    );
+  }
+
   async createPaymentOrder(checkoutId: string, userId: string) {
     const checkout = await this.prisma.checkout.findUnique({
       where: { id: checkoutId },
@@ -52,6 +61,8 @@ export class PaymentsService {
       throw new BadRequestException('Checkout has already been paid and captured');
     }
 
+    await this.paymentGateway.refreshCredentials?.();
+
     // Reuse existing gateway order when the same checkout is retried (prevents duplicate gateway orders)
     if (checkout.payment?.gatewayOrderId && checkout.payment.status === PaymentStatus.PENDING) {
       this.logger.log(`Reusing existing pending gateway order ${checkout.payment.gatewayOrderId} for checkout ${checkoutId}`);
@@ -59,7 +70,10 @@ export class PaymentsService {
         gatewayOrderId: checkout.payment.gatewayOrderId,
         amountPaise: checkout.totalAmountPaise,
         currency: 'INR',
-        keyId: this.configService?.get<string>('razorpay.keyId') || 'rzp_test_placeholderKey',
+        keyId:
+          this.paymentGateway.getPublicKeyId?.() ||
+          this.configService?.get<string>('razorpay.keyId') ||
+          'rzp_test_placeholderKey',
       };
     }
 
@@ -119,6 +133,7 @@ export class PaymentsService {
       };
     }
 
+    await this.paymentGateway.refreshCredentials?.();
     const isValid = this.paymentGateway.verifyPaymentSignature({
       gatewayOrderId,
       gatewayPaymentId,
@@ -194,7 +209,8 @@ export class PaymentsService {
     };
   }
 
-  async processWebhook(rawBody: string | Buffer, signature: string) {
+  async processWebhook(rawBody: string | Buffer, signature: string, headerEventId?: string) {
+    await this.paymentGateway.refreshCredentials?.();
     const isValid = this.paymentGateway.verifyWebhookSignature(rawBody, signature);
     if (!isValid) {
       this.logger.warn('Rejected Razorpay webhook with invalid signature');
@@ -209,8 +225,16 @@ export class PaymentsService {
       throw new BadRequestException('Malformed webhook JSON payload');
     }
 
-    const eventId = event.id || event.event_id;
+    const payloadPayment = event.payload?.payment?.entity;
+    const payloadRefund = event.payload?.refund?.entity;
     const eventType = event.event;
+    const eventId =
+      event.id ||
+      event.event_id ||
+      headerEventId ||
+      (eventType && (payloadRefund?.id || payloadPayment?.id)
+        ? `${eventType}:${payloadRefund?.id || payloadPayment?.id}`
+        : undefined);
 
     if (!eventId || !eventType) {
       return { received: true, ignored: true };
@@ -226,17 +250,16 @@ export class PaymentsService {
       return { received: true, idempotent: true };
     }
 
-    const payloadPayment = event.payload?.payment?.entity;
     const gatewayOrderId = payloadPayment?.order_id;
-    const gatewayPaymentId = payloadPayment?.id;
+    const gatewayPaymentId = payloadPayment?.id || payloadRefund?.payment_id;
 
-    if (!gatewayOrderId) {
-      this.logger.log(`Webhook event ${eventType} has no associated gateway order ID. Recorded.`);
+    if (!gatewayOrderId && !gatewayPaymentId) {
+      this.logger.log(`Webhook event ${eventType} has no associated gateway order or payment ID. Recorded.`);
       return { received: true };
     }
 
     const payment = await this.prisma.payment.findFirst({
-      where: { gatewayOrderId },
+      where: gatewayOrderId ? { gatewayOrderId } : { gatewayPaymentId },
       include: {
         checkout: {
           include: {

@@ -38,6 +38,7 @@ async function seedRestaurantWithMenu(data: SeedRestaurant, defaultPasswordHash:
         maxDeliveryRadiusKm: data.maxDeliveryRadiusKm,
         isDeliveryEnabled: true,
         deliveryFeePaise: data.deliveryFeePaise,
+        labels: data.labels ?? [],
         tables: {
           create: data.tables,
         },
@@ -56,6 +57,7 @@ async function seedRestaurantWithMenu(data: SeedRestaurant, defaultPasswordHash:
         maxDeliveryRadiusKm: data.maxDeliveryRadiusKm,
         isDeliveryEnabled: true,
         deliveryFeePaise: data.deliveryFeePaise,
+        ...(data.labels ? { labels: data.labels } : {}),
       },
     });
   }

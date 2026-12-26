@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'core/network/ipv4_http_overrides.dart';
 import 'state/auth_provider.dart';
 import 'state/discovery_provider.dart';
 import 'state/cart_provider.dart';
@@ -14,6 +15,7 @@ import 'screens/auth/login_screen.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
+  installIpv4PreferredHttpOverrides();
   runApp(const YotersCustomerApp());
 }
 

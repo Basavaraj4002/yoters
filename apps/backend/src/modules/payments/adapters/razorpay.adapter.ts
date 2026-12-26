@@ -1,6 +1,7 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger, Optional } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import * as crypto from 'crypto';
+import { PrismaService } from '../../database/prisma.service';
 import {
   IPaymentGateway,
   CreateGatewayOrderParams,
@@ -14,19 +15,75 @@ import {
 @Injectable()
 export class RazorpayAdapter implements IPaymentGateway {
   private readonly logger = new Logger(RazorpayAdapter.name);
-  private readonly keyId: string;
-  private readonly keySecret: string;
-  private readonly webhookSecret: string;
+  private keyId: string;
+  private keySecret: string;
+  private webhookSecret: string;
   private readonly mockRefundMap = new Map<string, GatewayRefundResult>();
 
-  constructor(private readonly configService: ConfigService) {
+  constructor(
+    private readonly configService: ConfigService,
+    @Optional() private readonly prisma?: PrismaService,
+  ) {
     this.keyId = this.configService.get<string>('razorpay.keyId', 'rzp_test_placeholderKey');
     this.keySecret = this.configService.get<string>('razorpay.keySecret', 'rzp_test_placeholderSecret');
     this.webhookSecret = this.configService.get<string>('razorpay.webhookSecret', 'rzp_test_webhook_secret');
   }
 
+  /**
+   * Refreshes Razorpay credentials from the Admin Dashboard settings table,
+   * falling back to environment variables when a DB setting is blank/unset.
+   */
+  async refreshCredentials(): Promise<void> {
+    const envKeyId = this.configService.get<string>('razorpay.keyId', 'rzp_test_placeholderKey');
+    const envKeySecret = this.configService.get<string>('razorpay.keySecret', 'rzp_test_placeholderSecret');
+    const envWebhookSecret = this.configService.get<string>('razorpay.webhookSecret', 'rzp_test_webhook_secret');
+
+    let nextKeyId = envKeyId;
+    let nextKeySecret = envKeySecret;
+    let nextWebhookSecret = envWebhookSecret;
+
+    if (this.prisma?.setting?.findMany) {
+      try {
+        const rows = await this.prisma.setting.findMany({
+          where: {
+            key: { in: ['razorpay.keyId', 'razorpay.keySecret', 'razorpay.webhookSecret'] },
+          },
+        });
+        const map: Record<string, string> = {};
+        for (const row of rows) {
+          if (row.value && row.value.trim().length > 0) {
+            map[row.key] = row.value.trim();
+          }
+        }
+        if (map['razorpay.keyId']) nextKeyId = map['razorpay.keyId'];
+        if (map['razorpay.keySecret']) nextKeySecret = map['razorpay.keySecret'];
+        if (map['razorpay.webhookSecret']) nextWebhookSecret = map['razorpay.webhookSecret'];
+      } catch (err: any) {
+        this.logger.debug(`Could not read Razorpay settings from DB, using env fallback: ${err.message}`);
+      }
+    }
+
+    this.keyId = nextKeyId;
+    this.keySecret = nextKeySecret;
+    this.webhookSecret = nextWebhookSecret;
+  }
+
+  getPublicKeyId(): string {
+    return this.keyId;
+  }
+
+  private isMockMode(): boolean {
+    return (
+      !this.keyId ||
+      !this.keySecret ||
+      this.keyId.includes('placeholder') ||
+      this.keySecret.includes('placeholder')
+    );
+  }
+
   async createOrder(params: CreateGatewayOrderParams): Promise<GatewayOrderResult> {
-    const isMock = this.keyId.includes('placeholder') || this.keySecret.includes('placeholder');
+    await this.refreshCredentials();
+    const isMock = this.isMockMode();
 
     if (isMock) {
       const mockOrderId = `order_${crypto.randomBytes(8).toString('hex')}`;
@@ -116,7 +173,8 @@ export class RazorpayAdapter implements IPaymentGateway {
   }
 
   async createRefund(params: CreateGatewayRefundParams): Promise<GatewayRefundResult> {
-    const isMock = this.keyId.includes('placeholder') || this.keySecret.includes('placeholder');
+    await this.refreshCredentials();
+    const isMock = this.isMockMode();
 
     if (isMock) {
       // If idempotency key was previously processed in mock mode, return identical refund result
@@ -181,7 +239,8 @@ export class RazorpayAdapter implements IPaymentGateway {
   }
 
   async fetchPayment(gatewayPaymentId: string): Promise<GatewayPaymentDetails | null> {
-    const isMock = this.keyId.includes('placeholder') || this.keySecret.includes('placeholder');
+    await this.refreshCredentials();
+    const isMock = this.isMockMode();
 
     if (isMock) {
       return {
@@ -225,7 +284,8 @@ export class RazorpayAdapter implements IPaymentGateway {
   }
 
   async fetchOrderPayments(gatewayOrderId: string): Promise<GatewayPaymentDetails[]> {
-    const isMock = this.keyId.includes('placeholder') || this.keySecret.includes('placeholder');
+    await this.refreshCredentials();
+    const isMock = this.isMockMode();
 
     if (isMock) {
       return [
