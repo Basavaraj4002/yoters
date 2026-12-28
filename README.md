@@ -134,3 +134,5 @@ npm run build --workspace=@yoters/web-landing
 npm run dev --workspace=@yoters/web-landing              # Port 3004
 ```
 npm run landing:dev
+
+npx localtunnel --port 3000

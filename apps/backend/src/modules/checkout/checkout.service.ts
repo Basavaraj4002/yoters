@@ -90,13 +90,20 @@ export class CheckoutService {
     orders: any[],
     gatewayOrder?: any,
   ) {
+    const subtotalPaise = (orders || []).reduce(
+      (sum, o) => sum + Number(o?.subtotalPaise || 0),
+      0,
+    );
     return {
       id: checkout.id,
       checkoutId: checkout.id,
       checkoutCode: checkout.checkoutCode,
+      subtotalPaise,
       totalAmountPaise: checkout.totalAmountPaise,
       totalTaxPaise: checkout.totalTaxPaise,
       totalDeliveryFeePaise: checkout.totalDeliveryFeePaise,
+      totalPlatformFeePaise: checkout.totalPlatformFeePaise || 0,
+      discountPaise: checkout.discountPaise || 0,
       formattedTotal: `₹${(checkout.totalAmountPaise / 100).toFixed(2)}`,
       paymentMethod: checkout.paymentMethod,
       paymentStatus: payment?.status || PaymentStatus.PENDING,
@@ -215,11 +222,15 @@ export class CheckoutService {
           existing.paymentMethod === PaymentMethod.ONLINE_RAZORPAY &&
           existing.payment?.gatewayOrderId
         ) {
+          const resolvedKeyId =
+            (await this.paymentsService.getPublicKeyId?.()) ||
+            this.configService.get<string>('razorpay.keyId') ||
+            'rzp_test_placeholderKey';
           existingGatewayOrder = {
             gatewayOrderId: existing.payment.gatewayOrderId,
             amountPaise: existing.totalAmountPaise,
             currency: 'INR',
-            keyId: this.configService.get<string>('razorpay.keyId') || 'rzp_test_placeholderKey',
+            keyId: resolvedKeyId,
           };
         }
 
@@ -237,11 +248,48 @@ export class CheckoutService {
     let grandSubtotalPaise = 0;
     let grandTaxPaise = 0;
     let grandDeliveryFeePaise = 0;
+    let grandPlatformFeePaise = 0;
     let grandTotalAmountPaise = 0;
 
-    // Financial & delivery configuration via ConfigService
-    const configuredTaxRateBps = this.configService.get<number>('FINANCIAL_TAX_RATE_BPS', 0);
-    const configuredDeliveryFeePaise = this.configService.get<number>('FINANCIAL_DELIVERY_FEE_PAISE', 0);
+    // Financial & delivery configuration via Admin Settings + ConfigService fallback
+    const envTaxRateBps = this.configService.get<number>('FINANCIAL_TAX_RATE_BPS', 0);
+    const envDeliveryFeePaise = this.configService.get<number>('FINANCIAL_DELIVERY_FEE_PAISE', 0);
+    const feeSettingsRows = await this.prisma.setting
+      ?.findMany({
+        where: {
+          key: {
+            in: [
+              'platform.feePaise',
+              'platform.gstRateBps',
+              'platform.defaultDeliveryFeePaise',
+              'platform.overrideDeliveryFee',
+            ],
+          },
+        },
+      })
+      .catch(() => []) ?? [];
+    const feeMap: Record<string, number> = {};
+    let overrideDeliveryFee = false;
+    let hasExplicitOverrideSetting = false;
+    for (const row of feeSettingsRows || []) {
+      if (row.key === 'platform.overrideDeliveryFee') {
+        hasExplicitOverrideSetting = true;
+        overrideDeliveryFee = row.value === 'true';
+        continue;
+      }
+      const parsed = Number(row.value);
+      if (Number.isFinite(parsed) && parsed >= 0) {
+        feeMap[row.key] = Math.round(parsed);
+      }
+    }
+    if (!hasExplicitOverrideSetting && feeMap['platform.defaultDeliveryFeePaise'] !== undefined) {
+      overrideDeliveryFee = true;
+    }
+
+    const configuredTaxRateBps = feeMap['platform.gstRateBps'] ?? envTaxRateBps;
+    const configuredDeliveryFeePaise =
+      feeMap['platform.defaultDeliveryFeePaise'] ?? envDeliveryFeePaise;
+    const configuredPlatformFeePaise = feeMap['platform.feePaise'] ?? 0;
     const platformMaxRadiusKm = this.configService.get<number>('delivery.platformMaxRadiusKm', 15.0);
     const maxAllowedFeePaise = this.configService.get<number>('delivery.maxAllowedFeePaise', 25000);
 
@@ -356,16 +404,20 @@ export class CheckoutService {
 
       // Financial policy: Item subtotal + approved taxes + approved delivery charges - approved discounts = child payable total
       const taxPaise = configuredTaxRateBps > 0 ? Math.round((orderSubtotalPaise * configuredTaxRateBps) / 10000) : 0;
-      const resolvedDeliveryFee =
-        restaurant.deliveryFeePaise && restaurant.deliveryFeePaise > 0
+      const resolvedDeliveryFee = overrideDeliveryFee
+        ? Math.min(configuredDeliveryFeePaise, maxAllowedFeePaise)
+        : restaurant.deliveryFeePaise && restaurant.deliveryFeePaise > 0
           ? Math.min(restaurant.deliveryFeePaise, maxAllowedFeePaise)
           : configuredDeliveryFeePaise;
       const deliveryFeePaise = childDto.fulfilmentType === FulfilmentType.DELIVERY ? resolvedDeliveryFee : 0;
-      const childTotalAmountPaise = orderSubtotalPaise + taxPaise + deliveryFeePaise;
+      const platformFeePaise = configuredPlatformFeePaise;
+      const childTotalAmountPaise =
+        orderSubtotalPaise + taxPaise + deliveryFeePaise + platformFeePaise;
 
       grandSubtotalPaise += orderSubtotalPaise;
       grandTaxPaise += taxPaise;
       grandDeliveryFeePaise += deliveryFeePaise;
+      grandPlatformFeePaise += platformFeePaise;
       grandTotalAmountPaise += childTotalAmountPaise;
 
       preparedChildOrders.push({
@@ -374,6 +426,8 @@ export class CheckoutService {
         itemSnapshots,
         orderSubtotalPaise,
         deliveryFeePaise,
+        platformFeePaise,
+        discountPaise: 0,
         taxPaise,
         totalAmountPaise: childTotalAmountPaise,
       });
@@ -391,6 +445,10 @@ export class CheckoutService {
       discountPaise = Math.min(couponRes.discountPaise, grandTotalAmountPaise);
       grandTotalAmountPaise = Math.max(0, grandTotalAmountPaise - discountPaise);
       if (preparedChildOrders.length > 0 && discountPaise > 0) {
+        preparedChildOrders[0].discountPaise = Math.min(
+          discountPaise,
+          preparedChildOrders[0].totalAmountPaise,
+        );
         preparedChildOrders[0].totalAmountPaise = Math.max(
           0,
           preparedChildOrders[0].totalAmountPaise - discountPaise,
@@ -420,6 +478,8 @@ export class CheckoutService {
             totalAmountPaise: grandTotalAmountPaise,
             totalTaxPaise: grandTaxPaise,
             totalDeliveryFeePaise: grandDeliveryFeePaise,
+            totalPlatformFeePaise: grandPlatformFeePaise,
+            discountPaise,
           },
         });
 
@@ -466,6 +526,8 @@ export class CheckoutService {
               subtotalPaise: prep.orderSubtotalPaise,
               taxPaise: prep.taxPaise,
               deliveryFeePaise: prep.deliveryFeePaise,
+              platformFeePaise: prep.platformFeePaise || 0,
+              discountPaise: prep.discountPaise || 0,
               totalAmountPaise: prep.totalAmountPaise,
               pickupCode,
             },

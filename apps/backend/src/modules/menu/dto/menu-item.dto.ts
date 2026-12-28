@@ -108,6 +108,15 @@ export class UpdateMenuItemDto {
   @IsOptional()
   @IsBoolean()
   isActive?: boolean;
+
+  @ApiPropertyOptional({
+    type: [String],
+    example: ['https://storage.yoters.com/uploads/menu-items/dosa.jpg'],
+  })
+  @IsOptional()
+  @IsArray()
+  @IsString({ each: true })
+  imageUrls?: string[];
 }
 
 export class ToggleItemAvailabilityDto {

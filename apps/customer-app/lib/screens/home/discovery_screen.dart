@@ -4,6 +4,7 @@ import '../../core/config/env_config.dart';
 import '../../core/theme/app_theme.dart';
 import '../../models/menu_model.dart';
 import '../../state/app_state_scope.dart';
+import '../../state/theme_provider.dart';
 import '../../widgets/restaurant_card.dart';
 import '../../widgets/cart_summary_bar.dart';
 import '../../widgets/loading_skeleton.dart';
@@ -26,12 +27,23 @@ class _DiscoveryScreenState extends State<DiscoveryScreen>
   final ScrollController _scrollController = ScrollController();
   bool _showScrollToTop = false;
   bool _themePromptChecked = false;
+  bool _showSplash = !ThemeProvider.suppressFirstLaunchPromptForTests;
+  bool _splashFading = false;
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     _scrollController.addListener(_onScroll);
+    if (_showSplash) {
+      Future.delayed(const Duration(milliseconds: 900), () {
+        if (!mounted) return;
+        setState(() => _splashFading = true);
+        Future.delayed(const Duration(milliseconds: 350), () {
+          if (mounted) setState(() => _showSplash = false);
+        });
+      });
+    }
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       final scope = AppStateScope.of(context);
       scope.discovery.detectLiveLocationAndFetch();
@@ -1252,6 +1264,41 @@ class _DiscoveryScreenState extends State<DiscoveryScreen>
                     ),
                   ),
                 ),
+                if (_showSplash)
+                  Positioned.fill(
+                    child: IgnorePointer(
+                      ignoring: _splashFading,
+                      child: AnimatedOpacity(
+                        opacity: _splashFading ? 0.0 : 1.0,
+                        duration: const Duration(milliseconds: 350),
+                        curve: Curves.easeOut,
+                        child: Container(
+                          color: Colors.white,
+                          alignment: Alignment.center,
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Image.asset(
+                                'assets/images/yoters_logo.png',
+                                width: 180,
+                                height: 180,
+                                fit: BoxFit.contain,
+                              ),
+                              const SizedBox(height: 16),
+                              const SizedBox(
+                                width: 22,
+                                height: 22,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2.2,
+                                  color: AppColors.primary,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
               ],
             ),
             ),

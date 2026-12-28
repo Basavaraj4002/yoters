@@ -222,6 +222,29 @@ export class AdminController {
     return this.adminService.getPaymentSettings();
   }
 
+  @Get('finance/platform-fees')
+  @ApiOperation({ summary: 'Get platform fee, GST rate, default delivery fee, and commission settings' })
+  async getPlatformFeeSettings() {
+    return this.adminService.getPlatformFeeSettings();
+  }
+
+  @Put('finance/platform-fees')
+  @ApiOperation({ summary: 'Update platform fee, GST rate, default delivery fee, and commission settings' })
+  async updatePlatformFeeSettings(
+    @Body()
+    body: {
+      platformFeePaise?: number;
+      gstRateBps?: number;
+      defaultDeliveryFeePaise?: number;
+      overrideDeliveryFee?: boolean;
+      defaultCommissionPercent?: number;
+    },
+    @CurrentUser('id') adminUserId: string,
+    @Req() req: Request,
+  ) {
+    return this.adminService.updatePlatformFeeSettings(body, adminUserId, req.ip);
+  }
+
   @Put('finance/payment-settings')
   @ApiOperation({ summary: 'Update Razorpay API keys and payment gateway settings' })
   async updatePaymentSettings(

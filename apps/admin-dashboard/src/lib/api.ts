@@ -503,6 +503,47 @@ export class AdminApiClient {
     if (!res.ok) throw new Error(json.message || 'Failed to update payment settings');
     return json.data || json;
   }
+
+  static async fetchPlatformFees(token?: string): Promise<{
+    platformFeePaise: number;
+    gstRateBps: number;
+    defaultDeliveryFeePaise: number;
+    overrideDeliveryFee?: boolean;
+    defaultCommissionPercent: number;
+  }> {
+    const res = await fetch(`${API_BASE_URL}/admin/finance/platform-fees`, {
+      headers: this.getHeaders(token),
+    });
+    const json = await res.json();
+    if (!res.ok) throw new Error(json.message || 'Failed to load platform fee settings');
+    return json.data || json;
+  }
+
+  static async updatePlatformFees(
+    data: {
+      platformFeePaise?: number;
+      gstRateBps?: number;
+      defaultDeliveryFeePaise?: number;
+      overrideDeliveryFee?: boolean;
+      defaultCommissionPercent?: number;
+    },
+    token?: string,
+  ): Promise<{
+    platformFeePaise: number;
+    gstRateBps: number;
+    defaultDeliveryFeePaise: number;
+    overrideDeliveryFee?: boolean;
+    defaultCommissionPercent: number;
+  }> {
+    const res = await fetch(`${API_BASE_URL}/admin/finance/platform-fees`, {
+      method: 'PUT',
+      headers: this.getHeaders(token),
+      body: JSON.stringify(data),
+    });
+    const json = await res.json();
+    if (!res.ok) throw new Error(json.message || 'Failed to update platform fee settings');
+    return json.data || json;
+  }
 }
 
 export class AdminAuthApiClient {

@@ -5,12 +5,39 @@ import '../models/cart_model.dart';
 import '../models/cart_validation_model.dart';
 import '../models/order_model.dart';
 import 'cart_provider.dart';
+import 'discovery_provider.dart';
+
+class BillSplitBreakdown {
+  final int itemsSubtotalPaise;
+  final int deliveryFeePaise;
+  final int platformFeePaise;
+  final int taxPaise;
+  final int discountPaise;
+  final int payableTotalPaise;
+
+  const BillSplitBreakdown({
+    required this.itemsSubtotalPaise,
+    required this.deliveryFeePaise,
+    required this.platformFeePaise,
+    required this.taxPaise,
+    required this.discountPaise,
+    required this.payableTotalPaise,
+  });
+
+  static String formatPaise(int paise) {
+    final rupees = paise / 100.0;
+    return rupees == rupees.roundToDouble()
+        ? '₹${rupees.toInt()}'
+        : '₹${rupees.toStringAsFixed(2)}';
+  }
+}
 
 class CheckoutProvider extends ChangeNotifier {
   final ApiClient _apiClient;
   bool _isSubmitting = false;
   bool _isValidating = false;
   bool _isApplyingCoupon = false;
+  bool _isVerifyingPayment = false;
   String? _errorMessage;
   String? _couponError;
   String? _appliedCouponCode;
@@ -26,6 +53,7 @@ class CheckoutProvider extends ChangeNotifier {
   bool get isSubmitting => _isSubmitting;
   bool get isValidating => _isValidating;
   bool get isApplyingCoupon => _isApplyingCoupon;
+  bool get isVerifyingPayment => _isVerifyingPayment;
   String? get errorMessage => _errorMessage;
   String? get couponError => _couponError;
   String? get appliedCouponCode => _appliedCouponCode;
@@ -42,16 +70,55 @@ class CheckoutProvider extends ChangeNotifier {
         : '₹${rupees.toStringAsFixed(2)}';
   }
 
-  int payableTotalPaise(CartProvider cart) {
-    final total = cart.totalAmountPaise - _discountPaise;
-    return total < 0 ? 0 : total;
+  BillSplitBreakdown calculateBillBreakdown(
+    CartProvider cart, [
+    DiscoveryProvider? discovery,
+  ]) {
+    final itemsSubtotal = cart.totalAmountPaise;
+    int deliveryFee = 0;
+    int platformFee = 0;
+    int tax = 0;
+
+    final feeCfg = discovery?.feeConfig ?? const <String, dynamic>{};
+    final platformFeePerOrder =
+        (feeCfg['platformFeePaise'] as num?)?.toInt() ?? 0;
+    final gstRateBps = (feeCfg['gstRateBps'] as num?)?.toInt() ?? 0;
+
+    for (final group in cart.groups) {
+      if (group.fulfilmentType == FulfilmentType.delivery) {
+        deliveryFee +=
+            discovery?.deliveryFeeForRestaurant(group.restaurantId) ?? 0;
+      }
+      platformFee += platformFeePerOrder;
+      if (gstRateBps > 0) {
+        tax += ((group.subtotalPaise * gstRateBps) / 10000).round();
+      }
+    }
+
+    final total = max(
+      0,
+      itemsSubtotal + deliveryFee + platformFee + tax - _discountPaise,
+    );
+
+    return BillSplitBreakdown(
+      itemsSubtotalPaise: itemsSubtotal,
+      deliveryFeePaise: deliveryFee,
+      platformFeePaise: platformFee,
+      taxPaise: tax,
+      discountPaise: _discountPaise,
+      payableTotalPaise: total,
+    );
   }
 
-  String formattedPayableTotal(CartProvider cart) {
-    final rupees = payableTotalPaise(cart) / 100.0;
-    return rupees == rupees.roundToDouble()
-        ? '₹${rupees.toInt()}'
-        : '₹${rupees.toStringAsFixed(2)}';
+  int payableTotalPaise(CartProvider cart, [DiscoveryProvider? discovery]) {
+    return calculateBillBreakdown(cart, discovery).payableTotalPaise;
+  }
+
+  String formattedPayableTotal(
+    CartProvider cart, [
+    DiscoveryProvider? discovery,
+  ]) {
+    return BillSplitBreakdown.formatPaise(payableTotalPaise(cart, discovery));
   }
 
   Future<bool> applyCoupon(String code, CartProvider cart) async {
@@ -323,5 +390,76 @@ class CheckoutProvider extends ChangeNotifier {
       notifyListeners();
       return null;
     }
+  }
+
+  Future<GatewayOrderModel?> createPaymentOrder(String checkoutId) async {
+    _errorMessage = null;
+    notifyListeners();
+    try {
+      final response = await _apiClient.post(
+        'payments/create-order',
+        body: {'checkoutId': checkoutId},
+      );
+      final dynamic map =
+          (response is Map<String, dynamic> && response['data'] is Map<String, dynamic>)
+              ? response['data']
+              : response;
+      if (map is Map<String, dynamic>) {
+        final gatewayOrder = GatewayOrderModel.fromJson(map);
+        if (_lastCreatedCheckout?.id == checkoutId) {
+          _lastCreatedCheckout =
+              _lastCreatedCheckout?.copyWith(gatewayOrder: gatewayOrder);
+        }
+        notifyListeners();
+        return gatewayOrder;
+      }
+      return null;
+    } catch (e) {
+      _errorMessage = e is ApiException ? e.message : e.toString();
+      notifyListeners();
+      return null;
+    }
+  }
+
+  Future<bool> verifyRazorpayPayment({
+    required String checkoutId,
+    required String gatewayOrderId,
+    required String gatewayPaymentId,
+    required String gatewaySignature,
+  }) async {
+    _isVerifyingPayment = true;
+    _errorMessage = null;
+    notifyListeners();
+
+    try {
+      await _apiClient.post(
+        'payments/verify',
+        body: {
+          'checkoutId': checkoutId,
+          'gatewayOrderId': gatewayOrderId,
+          'gatewayPaymentId': gatewayPaymentId,
+          'gatewaySignature': gatewaySignature,
+        },
+      );
+
+      if (_lastCreatedCheckout?.id == checkoutId) {
+        _lastCreatedCheckout =
+            _lastCreatedCheckout?.copyWith(paymentStatus: 'CAPTURED');
+      }
+
+      _isVerifyingPayment = false;
+      notifyListeners();
+      return true;
+    } catch (e) {
+      _errorMessage = e is ApiException ? e.message : e.toString();
+      _isVerifyingPayment = false;
+      notifyListeners();
+      return false;
+    }
+  }
+
+  void setErrorMessage(String? message) {
+    _errorMessage = message;
+    notifyListeners();
   }
 }

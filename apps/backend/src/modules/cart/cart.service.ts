@@ -124,24 +124,63 @@ export class CartService {
           grandSubtotalPaise: 0,
           grandTaxPaise: 0,
           grandDeliveryFeePaise: 0,
+          grandPlatformFeePaise: 0,
           grandTotalAmountPaise: 0,
         },
       };
     }
 
-    const configuredTaxRateBps = this.configService.get<number>(
+    const envTaxRateBps = this.configService.get<number>(
       'FINANCIAL_TAX_RATE_BPS',
       0,
     );
-    const configuredDeliveryFeePaise = this.configService.get<number>(
+    const envDeliveryFeePaise = this.configService.get<number>(
       'FINANCIAL_DELIVERY_FEE_PAISE',
       0,
     );
+
+    const feeSettingsRows = await this.prisma.setting
+      ?.findMany({
+        where: {
+          key: {
+            in: [
+              'platform.feePaise',
+              'platform.gstRateBps',
+              'platform.defaultDeliveryFeePaise',
+              'platform.overrideDeliveryFee',
+            ],
+          },
+        },
+      })
+      .catch(() => []) ?? [];
+    const feeMap: Record<string, number> = {};
+    let overrideDeliveryFee = false;
+    let hasExplicitOverrideSetting = false;
+    for (const row of feeSettingsRows || []) {
+      if (row.key === 'platform.overrideDeliveryFee') {
+        hasExplicitOverrideSetting = true;
+        overrideDeliveryFee = row.value === 'true';
+        continue;
+      }
+      const parsed = Number(row.value);
+      if (Number.isFinite(parsed) && parsed >= 0) {
+        feeMap[row.key] = Math.round(parsed);
+      }
+    }
+    if (!hasExplicitOverrideSetting && feeMap['platform.defaultDeliveryFeePaise'] !== undefined) {
+      overrideDeliveryFee = true;
+    }
+
+    const configuredTaxRateBps = feeMap['platform.gstRateBps'] ?? envTaxRateBps;
+    const configuredDeliveryFeePaise =
+      feeMap['platform.defaultDeliveryFeePaise'] ?? envDeliveryFeePaise;
+    const configuredPlatformFeePaise = feeMap['platform.feePaise'] ?? 0;
 
     const restaurantBreakdowns: ValidatedRestaurantBreakdown[] = [];
     let grandSubtotalPaise = 0;
     let grandTaxPaise = 0;
     let grandDeliveryFeePaise = 0;
+    let grandPlatformFeePaise = 0;
     let grandTotalAmountPaise = 0;
 
     for (const childDto of childOrdersToValidate) {
@@ -172,6 +211,7 @@ export class CartService {
           subtotalPaise: 0,
           taxPaise: 0,
           deliveryFeePaise: 0,
+          platformFeePaise: 0,
           totalAmountPaise: 0,
           errors: childErrors,
           items: [],
@@ -518,20 +558,26 @@ export class CartService {
           ? Math.round((childSubtotalPaise * configuredTaxRateBps) / 10000)
           : 0;
       const maxAllowedFeePaise = this.configService.get<number>('delivery.maxAllowedFeePaise', 25000);
-      const resolvedDeliveryFee =
-        restaurant.deliveryFeePaise && restaurant.deliveryFeePaise > 0
+      const resolvedDeliveryFee = overrideDeliveryFee
+        ? Math.min(configuredDeliveryFeePaise, maxAllowedFeePaise)
+        : restaurant.deliveryFeePaise && restaurant.deliveryFeePaise > 0
           ? Math.min(restaurant.deliveryFeePaise, maxAllowedFeePaise)
           : configuredDeliveryFeePaise;
       const childDeliveryFeePaise =
         childDto.fulfilmentType === FulfilmentType.DELIVERY
           ? resolvedDeliveryFee
           : 0;
+      const childPlatformFeePaise = configuredPlatformFeePaise;
       const childTotalAmountPaise =
-        childSubtotalPaise + childTaxPaise + childDeliveryFeePaise;
+        childSubtotalPaise +
+        childTaxPaise +
+        childDeliveryFeePaise +
+        childPlatformFeePaise;
 
       grandSubtotalPaise += childSubtotalPaise;
       grandTaxPaise += childTaxPaise;
       grandDeliveryFeePaise += childDeliveryFeePaise;
+      grandPlatformFeePaise += childPlatformFeePaise;
       grandTotalAmountPaise += childTotalAmountPaise;
 
       restaurantBreakdowns.push({
@@ -542,6 +588,7 @@ export class CartService {
         subtotalPaise: childSubtotalPaise,
         taxPaise: childTaxPaise,
         deliveryFeePaise: childDeliveryFeePaise,
+        platformFeePaise: childPlatformFeePaise,
         totalAmountPaise: childTotalAmountPaise,
         errors: childErrors,
         items: validatedItems,
@@ -560,6 +607,7 @@ export class CartService {
         grandSubtotalPaise,
         grandTaxPaise,
         grandDeliveryFeePaise,
+        grandPlatformFeePaise,
         grandTotalAmountPaise,
       },
     };

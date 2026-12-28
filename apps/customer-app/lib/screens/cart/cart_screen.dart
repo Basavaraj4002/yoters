@@ -3,6 +3,7 @@ import '../../core/theme/app_theme.dart';
 import '../../models/cart_model.dart';
 import '../../models/restaurant_model.dart';
 import '../../state/app_state_scope.dart';
+import '../../state/checkout_provider.dart';
 import '../../widgets/dietary_badge.dart';
 import '../../widgets/quantity_selector.dart';
 import '../../widgets/loading_skeleton.dart';
@@ -25,6 +26,7 @@ class _CartScreenState extends State<CartScreen> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       final scope = AppStateScope.of(context);
+      scope.discovery.refreshFeeConfig();
       if (scope.auth.isAuthenticated) {
         scope.auth.fetchAddresses();
       }
@@ -84,6 +86,8 @@ class _CartScreenState extends State<CartScreen> {
             ),
           );
         }
+
+        final bill = checkout.calculateBillBreakdown(cart, discovery);
 
         return Scaffold(
           appBar: AppBar(
@@ -373,7 +377,26 @@ class _CartScreenState extends State<CartScreen> {
                             ),
                           )),
                       const Divider(height: 20, color: AppColors.divider),
-                      if (checkout.discountPaise > 0) ...[
+                      _buildBillSplitRow(
+                        'Item Subtotal',
+                        BillSplitBreakdown.formatPaise(bill.itemsSubtotalPaise),
+                      ),
+                      if (bill.deliveryFeePaise > 0)
+                        _buildBillSplitRow(
+                          'Delivery Fee',
+                          BillSplitBreakdown.formatPaise(bill.deliveryFeePaise),
+                        ),
+                      if (bill.platformFeePaise > 0)
+                        _buildBillSplitRow(
+                          'Platform Fee',
+                          BillSplitBreakdown.formatPaise(bill.platformFeePaise),
+                        ),
+                      if (bill.taxPaise > 0)
+                        _buildBillSplitRow(
+                          'Taxes & GST',
+                          BillSplitBreakdown.formatPaise(bill.taxPaise),
+                        ),
+                      if (bill.discountPaise > 0) ...[
                         Row(
                           mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [
@@ -397,6 +420,7 @@ class _CartScreenState extends State<CartScreen> {
                         ),
                         const SizedBox(height: 8),
                       ],
+                      const Divider(height: 16, color: AppColors.divider),
                       Row(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
@@ -409,7 +433,7 @@ class _CartScreenState extends State<CartScreen> {
                             ),
                           ),
                           Text(
-                            checkout.formattedPayableTotal(cart),
+                            BillSplitBreakdown.formatPaise(bill.payableTotalPaise),
                             style: const TextStyle(
                               fontSize: 18,
                               fontWeight: FontWeight.w800,
@@ -454,7 +478,7 @@ class _CartScreenState extends State<CartScreen> {
                           ),
                         ),
                         Text(
-                          checkout.formattedPayableTotal(cart),
+                          BillSplitBreakdown.formatPaise(bill.payableTotalPaise),
                           style: const TextStyle(
                             fontSize: 20,
                             fontWeight: FontWeight.w800,
@@ -1034,6 +1058,32 @@ class _CartScreenState extends State<CartScreen> {
           ),
         );
       },
+    );
+  }
+
+  Widget _buildBillSplitRow(String label, String value) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 6),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          Text(
+            label,
+            style: const TextStyle(
+              fontSize: 13,
+              color: AppColors.textSecondary,
+            ),
+          ),
+          Text(
+            value,
+            style: const TextStyle(
+              fontSize: 13,
+              fontWeight: FontWeight.w600,
+              color: AppColors.textPrimary,
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

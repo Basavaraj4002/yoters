@@ -35,6 +35,7 @@ class DiscoveryProvider extends ChangeNotifier {
   List<Map<String, dynamic>> _featuredRestaurants = [];
   Map<String, String> _appContent = {};
   Map<String, dynamic> _paymentConfig = {};
+  Map<String, dynamic> _feeConfig = {};
   String _searchQuery = '';
   String? _selectedCuisine;
   DietaryType? _dietaryFilter;
@@ -75,6 +76,73 @@ class DiscoveryProvider extends ChangeNotifier {
   List<Map<String, dynamic>> get featuredRestaurants => _featuredRestaurants;
   Map<String, String> get appContent => _appContent;
   Map<String, dynamic> get paymentConfig => _paymentConfig;
+  Map<String, dynamic> get feeConfig => _feeConfig;
+
+  int deliveryFeeForRestaurant(String restaurantId) {
+    final override = _feeConfig['overrideDeliveryFee'] == true;
+    final defaultFee =
+        (_feeConfig['defaultDeliveryFeePaise'] as num?)?.toInt() ?? 0;
+    if (override) {
+      return defaultFee;
+    }
+    for (final r in _restaurants) {
+      if (r.id == restaurantId && r.deliveryFeePaise > 0) {
+        return r.deliveryFeePaise;
+      }
+    }
+    if (_selectedRestaurant?.id == restaurantId &&
+        (_selectedRestaurant?.deliveryFeePaise ?? 0) > 0) {
+      return _selectedRestaurant!.deliveryFeePaise;
+    }
+    return defaultFee;
+  }
+
+  Future<void> refreshFeeConfig() async {
+    try {
+      final hpResponse = await _apiClient.get('public/homepage');
+      final dynamic hpData =
+          (hpResponse is Map<String, dynamic> &&
+                  hpResponse['data'] is Map<String, dynamic>)
+              ? hpResponse['data']
+              : hpResponse;
+      if (hpData is Map<String, dynamic>) {
+        if (hpData['paymentConfig'] is Map<String, dynamic>) {
+          _paymentConfig = hpData['paymentConfig'] as Map<String, dynamic>;
+        }
+        if (hpData['feeConfig'] is Map<String, dynamic>) {
+          _feeConfig = hpData['feeConfig'] as Map<String, dynamic>;
+        }
+        if (_restaurants.isNotEmpty) {
+          final restResp = await _apiClient
+              .get('restaurants/public', queryParameters: {'page': 1, 'limit': 50})
+              .catchError((_) => null);
+          if (restResp != null) {
+            final extracted = _extractPaginated(restResp);
+            if (extracted.items != null) {
+              final freshById = <String, RestaurantModel>{};
+              for (final raw in extracted.items!) {
+                if (raw is Map<String, dynamic>) {
+                  final parsed = RestaurantModel.fromJson(raw);
+                  freshById[parsed.id] = parsed;
+                }
+              }
+              if (freshById.isNotEmpty) {
+                _restaurants = _restaurants
+                    .map((r) => freshById[r.id] ?? r)
+                    .toList();
+                if (_selectedRestaurant != null &&
+                    freshById.containsKey(_selectedRestaurant!.id)) {
+                  _selectedRestaurant = freshById[_selectedRestaurant!.id];
+                }
+                _applyFilters();
+              }
+            }
+          }
+        }
+        notifyListeners();
+      }
+    } catch (_) {}
+  }
   String get searchQuery => _searchQuery;
   String? get selectedCuisine => _selectedCuisine;
   DietaryType? get dietaryFilter => _dietaryFilter;
@@ -302,6 +370,9 @@ class DiscoveryProvider extends ChangeNotifier {
         }
         if (hpData['paymentConfig'] is Map<String, dynamic>) {
           _paymentConfig = hpData['paymentConfig'] as Map<String, dynamic>;
+        }
+        if (hpData['feeConfig'] is Map<String, dynamic>) {
+          _feeConfig = hpData['feeConfig'] as Map<String, dynamic>;
         }
         if (hpData['theme'] is Map<String, dynamic>) {
           _themeProvider?.applyFromJson(

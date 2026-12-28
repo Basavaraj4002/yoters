@@ -131,6 +131,7 @@ class RestaurantModel {
   final bool isDeliveryEnabled;
   final bool isDineInEnabled;
   final bool isTakeawayEnabled;
+  final int deliveryFeePaise;
   final List<String> labels;
   final String? logoUrl;
   final String? bannerUrl;
@@ -166,6 +167,7 @@ class RestaurantModel {
     this.isDeliveryEnabled = true,
     this.isDineInEnabled = true,
     this.isTakeawayEnabled = true,
+    this.deliveryFeePaise = 0,
     this.labels = const [],
     this.logoUrl,
     this.bannerUrl,
@@ -259,6 +261,7 @@ class RestaurantModel {
       isDeliveryEnabled: json['isDeliveryEnabled'] as bool? ?? true,
       isDineInEnabled: json['isDineInEnabled'] as bool? ?? true,
       isTakeawayEnabled: json['isTakeawayEnabled'] as bool? ?? true,
+      deliveryFeePaise: _parseInt(json['deliveryFeePaise']) ?? 0,
       labels: parsedLabels,
       logoUrl: json['logoUrl'] as String?,
       bannerUrl: json['bannerUrl'] as String?,

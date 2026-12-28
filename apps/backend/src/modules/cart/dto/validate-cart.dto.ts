@@ -173,6 +173,7 @@ export interface ValidatedRestaurantBreakdown {
   subtotalPaise: number;
   taxPaise: number;
   deliveryFeePaise: number;
+  platformFeePaise: number;
   totalAmountPaise: number;
   errors: string[];
   items: ValidatedItemBreakdown[];
@@ -190,6 +191,7 @@ export interface CartValidationResultDto {
     grandSubtotalPaise: number;
     grandTaxPaise: number;
     grandDeliveryFeePaise: number;
+    grandPlatformFeePaise: number;
     grandTotalAmountPaise: number;
   };
 }

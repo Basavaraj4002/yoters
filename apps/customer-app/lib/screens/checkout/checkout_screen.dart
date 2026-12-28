@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
+import '../../core/network/razorpay_checkout_service.dart';
 import '../../core/theme/app_theme.dart';
 import '../../models/cart_model.dart';
 import '../../models/restaurant_model.dart';
 import '../../state/app_state_scope.dart';
+import '../../state/checkout_provider.dart';
 import '../../widgets/address_sheet.dart';
 import 'checkout_success_screen.dart';
 
@@ -15,10 +17,22 @@ class CheckoutScreen extends StatefulWidget {
 
 class _CheckoutScreenState extends State<CheckoutScreen> {
   final TextEditingController _couponController = TextEditingController();
+  final RazorpayCheckoutService _razorpayService = RazorpayCheckoutService();
+  bool _isOpeningGateway = false;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      AppStateScope.of(context).discovery.refreshFeeConfig();
+    });
+  }
 
   @override
   void dispose() {
     _couponController.dispose();
+    _razorpayService.dispose();
     super.dispose();
   }
 
@@ -36,6 +50,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
     return ListenableBuilder(
       listenable: Listenable.merge([cart, checkout, discovery]),
       builder: (context, _) {
+        final bill = checkout.calculateBillBreakdown(cart, discovery);
         return Scaffold(
           appBar: AppBar(
             title: const Text('Checkout Review'),
@@ -226,7 +241,74 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                         );
                       }),
                       const Divider(height: 16, color: AppColors.divider),
-                      if (checkout.discountPaise > 0) ...[
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 6),
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            const Text(
+                              'Item Subtotal',
+                              style: TextStyle(fontSize: 13, color: AppColors.textSecondary),
+                            ),
+                            Text(
+                              BillSplitBreakdown.formatPaise(bill.itemsSubtotalPaise),
+                              style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+                            ),
+                          ],
+                        ),
+                      ),
+                      if (bill.deliveryFeePaise > 0)
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 6),
+                          child: Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            children: [
+                              const Text(
+                                'Delivery Fee',
+                                style: TextStyle(fontSize: 13, color: AppColors.textSecondary),
+                              ),
+                              Text(
+                                BillSplitBreakdown.formatPaise(bill.deliveryFeePaise),
+                                style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+                              ),
+                            ],
+                          ),
+                        ),
+                      if (bill.platformFeePaise > 0)
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 6),
+                          child: Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            children: [
+                              const Text(
+                                'Platform Fee',
+                                style: TextStyle(fontSize: 13, color: AppColors.textSecondary),
+                              ),
+                              Text(
+                                BillSplitBreakdown.formatPaise(bill.platformFeePaise),
+                                style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+                              ),
+                            ],
+                          ),
+                        ),
+                      if (bill.taxPaise > 0)
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 6),
+                          child: Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            children: [
+                              const Text(
+                                'Taxes & GST',
+                                style: TextStyle(fontSize: 13, color: AppColors.textSecondary),
+                              ),
+                              Text(
+                                BillSplitBreakdown.formatPaise(bill.taxPaise),
+                                style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+                              ),
+                            ],
+                          ),
+                        ),
+                      if (bill.discountPaise > 0) ...[
                         Row(
                           mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [
@@ -250,6 +332,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                         ),
                         const SizedBox(height: 8),
                       ],
+                      const Divider(height: 16, color: AppColors.divider),
                       Row(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
@@ -261,7 +344,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                             ),
                           ),
                           Text(
-                            checkout.formattedPayableTotal(cart),
+                            BillSplitBreakdown.formatPaise(bill.payableTotalPaise),
                             style: TextStyle(
                               fontSize: 18,
                               fontWeight: FontWeight.w800,
@@ -662,21 +745,102 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
             ),
             child: SafeArea(
               child: ElevatedButton(
-                onPressed: checkout.isSubmitting
+                onPressed: (checkout.isSubmitting ||
+                        checkout.isVerifyingPayment ||
+                        _isOpeningGateway)
                     ? null
                     : () async {
                         final created = await checkout.submitCheckout(cart);
-                        if (created != null && context.mounted) {
-                          Navigator.pushReplacement(
-                            context,
-                            MaterialPageRoute(
-                              builder: (_) =>
-                                  CheckoutSuccessScreen(checkout: created),
-                            ),
-                          );
+                        if (created == null || !context.mounted) return;
+
+                        var finalCheckout = created;
+                        String? initialPaymentError;
+
+                        if (created.paymentMethod == 'ONLINE_RAZORPAY' &&
+                            created.paymentStatus != 'CAPTURED') {
+                          setState(() => _isOpeningGateway = true);
+                          try {
+                            final gatewayOrder = created.gatewayOrder ??
+                                await checkout.createPaymentOrder(created.id);
+
+                            if (gatewayOrder == null ||
+                                gatewayOrder.gatewayOrderId.isEmpty) {
+                              initialPaymentError = checkout.errorMessage ??
+                                  'Could not initialize Razorpay payment order.';
+                            } else if (RazorpayCheckoutService.isPlaceholderKey(
+                                gatewayOrder.keyId)) {
+                              initialPaymentError =
+                                  'Razorpay API Key ID is not configured yet (currently using placeholder). Configure your test/live key in Admin Dashboard → Finance → Razorpay Keys or .env, then tap Pay Now.';
+                            } else if (!RazorpayCheckoutService
+                                .isSupportedPlatform) {
+                              initialPaymentError =
+                                  'Native Razorpay SDK runs on Android/iOS devices.';
+                            } else {
+                              final merchantName = discovery
+                                      .paymentConfig['merchantName']
+                                      ?.toString() ??
+                                  'YOTERS';
+                              final rzpRes =
+                                  await _razorpayService.openCheckout(
+                                keyId: gatewayOrder.keyId,
+                                orderId: gatewayOrder.gatewayOrderId,
+                                amountPaise: gatewayOrder.amountPaise > 0
+                                    ? gatewayOrder.amountPaise
+                                    : created.totalAmountPaise,
+                                currency: gatewayOrder.currency,
+                                merchantName: merchantName,
+                                description:
+                                    'YOTERS Order #${created.checkoutNumber ?? created.id.substring(0, 8)}',
+                                email: auth.currentUser?.email,
+                                phone: auth.currentUser?.phone,
+                                customerName: auth.currentUser?.displayName,
+                              );
+
+                              if (rzpRes.success &&
+                                  rzpRes.paymentId != null &&
+                                  rzpRes.signature != null) {
+                                final verified =
+                                    await checkout.verifyRazorpayPayment(
+                                  checkoutId: created.id,
+                                  gatewayOrderId: rzpRes.orderId ??
+                                      gatewayOrder.gatewayOrderId,
+                                  gatewayPaymentId: rzpRes.paymentId!,
+                                  gatewaySignature: rzpRes.signature!,
+                                );
+                                if (verified) {
+                                  finalCheckout = created.copyWith(
+                                    paymentStatus: 'CAPTURED',
+                                  );
+                                } else {
+                                  initialPaymentError = checkout.errorMessage ??
+                                      'Payment verification failed.';
+                                }
+                              } else {
+                                initialPaymentError = rzpRes.errorMessage ??
+                                    'Razorpay payment was not completed.';
+                              }
+                            }
+                          } finally {
+                            if (mounted) {
+                              setState(() => _isOpeningGateway = false);
+                            }
+                          }
                         }
+
+                        if (!context.mounted) return;
+                        Navigator.pushReplacement(
+                          context,
+                          MaterialPageRoute(
+                            builder: (_) => CheckoutSuccessScreen(
+                              checkout: finalCheckout,
+                              initialPaymentError: initialPaymentError,
+                            ),
+                          ),
+                        );
                       },
-                child: checkout.isSubmitting
+                child: (checkout.isSubmitting ||
+                        checkout.isVerifyingPayment ||
+                        _isOpeningGateway)
                     ? const SizedBox(
                         height: 20,
                         width: 20,
@@ -686,7 +850,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                         ),
                       )
                     : Text(
-                        '${scope.theme.config.placeOrderText} (${checkout.formattedPayableTotal(cart)})',
+                        '${scope.theme.config.placeOrderText} (${BillSplitBreakdown.formatPaise(bill.payableTotalPaise)})',
                         style: const TextStyle(
                           fontSize: 16,
                           fontWeight: FontWeight.w700,

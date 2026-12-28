@@ -50,6 +50,9 @@ export function OutletSettingsView({
   onNotify,
 }: OutletSettingsViewProps) {
   const [saving, setSaving] = useState(false);
+  const [deliveryFeeRupees, setDeliveryFeeRupees] = useState<string>(() =>
+    ((Number(restaurant?.deliveryFeePaise || 0)) / 100).toString(),
+  );
   const [customLabel, setCustomLabel] = useState('');
   const [email, setEmail] = useState('');
   const [phone, setPhone] = useState('');
@@ -239,6 +242,43 @@ export function OutletSettingsView({
                 </div>
               );
             })}
+
+            <div className="flex items-center justify-between gap-3 p-3 rounded-xl border border-slate-200 bg-slate-50/60">
+              <div>
+                <p className="text-xs font-bold text-slate-900">Outlet Delivery Fee (₹)</p>
+                <p className="text-[11px] text-slate-500">
+                  Charged on Delivery orders (unless overridden by Platform Admin)
+                </p>
+              </div>
+              <div className="flex items-center gap-2">
+                <input
+                  type="number"
+                  min="0"
+                  step="1"
+                  value={deliveryFeeRupees}
+                  onChange={(e) => setDeliveryFeeRupees(e.target.value)}
+                  className="w-20 px-2.5 py-1.5 text-xs border border-slate-200 rounded-lg bg-white"
+                />
+                <button
+                  type="button"
+                  disabled={saving}
+                  onClick={() =>
+                    updateSetting(
+                      {
+                        deliveryFeePaise: Math.max(
+                          0,
+                          Math.round(Number(deliveryFeeRupees || 0) * 100),
+                        ),
+                      },
+                      `Updated delivery fee to ₹${Number(deliveryFeeRupees || 0)}`,
+                    )
+                  }
+                  className="px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-[11px] font-bold cursor-pointer"
+                >
+                  Save
+                </button>
+              </div>
+            </div>
           </div>
         </div>
 

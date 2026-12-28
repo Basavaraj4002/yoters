@@ -3,7 +3,7 @@
 import React, { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { AuthApiClient } from '@/lib/api';
-import { Lock, Mail, Eye, EyeOff, ArrowRight, Loader2, UtensilsCrossed } from 'lucide-react';
+import { Lock, Mail, Eye, EyeOff, ArrowRight, Loader2 } from 'lucide-react';
 
 export default function LoginPage() {
   const router = useRouter();
@@ -40,9 +40,11 @@ export default function LoginPage() {
 
       <div className="relative z-10 w-full max-w-md bg-[#111622] border border-slate-800/80 rounded-2xl shadow-2xl p-8">
         <div className="text-center mb-8">
-          <div className="inline-flex items-center justify-center w-12 h-12 rounded-xl bg-[#ff334b] text-white mb-4 shadow-lg shadow-[#ff334b]/20">
-            <UtensilsCrossed className="w-6 h-6" />
-          </div>
+          <img
+            src="/yoters-logo.png"
+            alt="Yoters — Skip the Queue"
+            className="w-20 h-20 rounded-2xl object-contain mx-auto mb-4 shadow-lg"
+          />
           <h1 className="text-2xl font-bold text-white tracking-tight">YOTERS Kitchen</h1>
           <p className="text-xs text-slate-400 mt-1">
             Restaurant Partner Portal — KDS, Menu & Tables

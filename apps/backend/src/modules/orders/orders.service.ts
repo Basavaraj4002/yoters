@@ -149,6 +149,8 @@ export class OrdersService {
         subtotalPaise: true,
         taxPaise: true,
         deliveryFeePaise: true,
+        platformFeePaise: true,
+        discountPaise: true,
         totalAmountPaise: true,
         pickupCode: true,
         estimatedReadyAt: true,

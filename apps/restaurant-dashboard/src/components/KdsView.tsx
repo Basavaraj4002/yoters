@@ -381,20 +381,59 @@ export function KdsView({
 
                 {/* Items */}
                 <ul className="py-3 space-y-1.5 text-xs">
-                  {order.items.map((item) => (
-                    <li key={item.id} className="flex items-center justify-between text-slate-700">
-                      <span>
-                        <span className="font-bold text-slate-900">{item.quantity}×</span> {item.name}
-                      </span>
-                      <span className="font-mono text-slate-500">
-                        ₹{Math.round(((item.itemPricePaise || 0) * item.quantity) / 100)}
-                      </span>
-                    </li>
-                  ))}
+                  {order.items.map((item) => {
+                    const displayName = item.itemName || item.name || 'Item';
+                    const linePaise =
+                      item.totalPricePaise ??
+                      (item.unitPricePaise ?? item.itemPricePaise ?? 0) * item.quantity;
+                    return (
+                      <li key={item.id} className="flex items-center justify-between text-slate-700">
+                        <span>
+                          <span className="font-bold text-slate-900">{item.quantity}×</span>{' '}
+                          {displayName}
+                        </span>
+                        <span className="font-mono text-slate-700 font-semibold">
+                          ₹{Math.round(linePaise / 100)}
+                        </span>
+                      </li>
+                    );
+                  })}
                 </ul>
               </div>
 
               <div className="pt-3 border-t border-slate-100 space-y-2.5">
+                <div className="space-y-1 text-[11px] text-slate-500">
+                  {order.subtotalPaise > 0 && (
+                    <div className="flex items-center justify-between">
+                      <span>Items Subtotal</span>
+                      <span>₹{Math.round(order.subtotalPaise / 100)}</span>
+                    </div>
+                  )}
+                  {(order.deliveryFeePaise || 0) > 0 && (
+                    <div className="flex items-center justify-between">
+                      <span>Delivery Fee</span>
+                      <span>₹{Math.round(order.deliveryFeePaise / 100)}</span>
+                    </div>
+                  )}
+                  {(order.platformFeePaise || 0) > 0 && (
+                    <div className="flex items-center justify-between">
+                      <span>Platform Fee</span>
+                      <span>₹{Math.round((order.platformFeePaise || 0) / 100)}</span>
+                    </div>
+                  )}
+                  {(order.taxPaise || 0) > 0 && (
+                    <div className="flex items-center justify-between">
+                      <span>Taxes &amp; GST</span>
+                      <span>₹{Math.round(order.taxPaise / 100)}</span>
+                    </div>
+                  )}
+                  {(order.discountPaise || 0) > 0 && (
+                    <div className="flex items-center justify-between text-emerald-600 font-semibold">
+                      <span>Coupon Discount</span>
+                      <span>-₹{Math.round((order.discountPaise || 0) / 100)}</span>
+                    </div>
+                  )}
+                </div>
                 <div className="flex items-center justify-between text-xs font-bold text-slate-900">
                   <span>Total</span>
                   <span>₹{Math.round((order.totalAmountPaise || 0) / 100)}</span>

@@ -59,13 +59,16 @@ export class PaymentsController {
   async handleRazorpayWebhook(
     @Req() req: RequestWithRawBody,
     @Headers('x-razorpay-signature') signature: string,
+    @Headers('x-razorpay-event-id') eventId?: string,
   ) {
     if (!signature) {
       throw new BadRequestException('Missing x-razorpay-signature header');
     }
 
     const rawBody = req.rawBody || JSON.stringify(req.body);
-    return this.paymentsService.processWebhook(rawBody, signature);
+    return eventId
+      ? this.paymentsService.processWebhook(rawBody, signature, eventId)
+      : this.paymentsService.processWebhook(rawBody, signature);
   }
 }
 

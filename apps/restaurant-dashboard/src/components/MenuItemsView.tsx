@@ -85,6 +85,7 @@ export function MenuItemsView({
     e.preventDefault();
     setSaving(true);
     try {
+      const trimmedImageUrl = form.imageUrl.trim();
       const payload = {
         name: form.name,
         description: form.description,
@@ -92,7 +93,13 @@ export function MenuItemsView({
         dietaryType: form.dietaryType,
         basePricePaise: Math.round(Number(form.priceRupees) * 100),
         preparationTimeMinutes: Number(form.preparationTimeMinutes),
-        imageUrls: form.imageUrl ? [form.imageUrl] : undefined,
+        imageUrls: editing
+          ? trimmedImageUrl
+            ? [trimmedImageUrl]
+            : []
+          : trimmedImageUrl
+            ? [trimmedImageUrl]
+            : undefined,
       };
       if (editing) {
         await MenuApiClient.updateItem(restaurantId, editing.id, payload, token);

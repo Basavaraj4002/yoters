@@ -63,9 +63,11 @@ export function Sidebar({
       {/* Brand */}
       <div className="p-4 border-b border-slate-800/60">
         <div className="flex items-center gap-2.5">
-          <div className="w-8 h-8 rounded-lg bg-[#ff334b] flex items-center justify-center text-white font-bold text-sm">
-            Y
-          </div>
+          <img
+            src="/yoters-logo.png"
+            alt="Yoters — Skip the Queue"
+            className="w-9 h-9 rounded-xl object-contain shrink-0 shadow-sm"
+          />
           <div>
             <p className="text-sm font-bold text-white tracking-tight leading-none">YOTERS</p>
             <p className="text-[10px] text-slate-400 mt-0.5">Restaurant Partner</p>

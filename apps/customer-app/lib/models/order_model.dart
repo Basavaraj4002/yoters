@@ -157,6 +157,11 @@ class ChildOrderModel {
   final String restaurantName;
   final OrderStatus status;
   final FulfilmentType fulfilmentType;
+  final int subtotalPaise;
+  final int taxPaise;
+  final int deliveryFeePaise;
+  final int platformFeePaise;
+  final int discountPaise;
   final int totalAmountPaise;
   final String? pickupCode;
   final DateTime? estimatedReadyAt;
@@ -172,6 +177,11 @@ class ChildOrderModel {
     required this.restaurantName,
     required this.status,
     required this.fulfilmentType,
+    this.subtotalPaise = 0,
+    this.taxPaise = 0,
+    this.deliveryFeePaise = 0,
+    this.platformFeePaise = 0,
+    this.discountPaise = 0,
     required this.totalAmountPaise,
     this.pickupCode,
     this.estimatedReadyAt,
@@ -180,9 +190,23 @@ class ChildOrderModel {
     required this.createdAt,
   });
 
+  int get effectiveSubtotalPaise {
+    if (subtotalPaise > 0) return subtotalPaise;
+    return items.fold(0, (sum, i) => sum + i.totalPricePaise);
+  }
+
+  int get effectiveDeliveryFeePaise {
+    if (deliveryFeePaise > 0) return deliveryFeePaise;
+    final inferred =
+        totalAmountPaise - effectiveSubtotalPaise - taxPaise - platformFeePaise + discountPaise;
+    return (fulfilmentType == FulfilmentType.delivery && inferred > 0) ? inferred : 0;
+  }
+
   String get formattedTotal {
     final double rupees = totalAmountPaise / 100.0;
-    return '₹${rupees.toStringAsFixed(0)}';
+    return rupees == rupees.roundToDouble()
+        ? '₹${rupees.toInt()}'
+        : '₹${rupees.toStringAsFixed(2)}';
   }
 
   factory ChildOrderModel.fromJson(Map<String, dynamic> json) {
@@ -213,6 +237,11 @@ class ChildOrderModel {
       restaurantName: restName,
       status: OrderStatus.fromString(json['status'] as String?),
       fulfilmentType: FulfilmentType.fromString(json['fulfilmentType'] as String?),
+      subtotalPaise: (json['subtotalPaise'] as num?)?.toInt() ?? 0,
+      taxPaise: (json['taxPaise'] as num?)?.toInt() ?? 0,
+      deliveryFeePaise: (json['deliveryFeePaise'] as num?)?.toInt() ?? 0,
+      platformFeePaise: (json['platformFeePaise'] as num?)?.toInt() ?? 0,
+      discountPaise: (json['discountPaise'] as num?)?.toInt() ?? 0,
       totalAmountPaise: (json['totalAmountPaise'] as num?)?.toInt() ?? 0,
       pickupCode: json['pickupCode'] as String?,
       estimatedReadyAt: json['estimatedReadyAt'] != null
@@ -227,30 +256,89 @@ class ChildOrderModel {
   }
 }
 
+class GatewayOrderModel {
+  final String gatewayOrderId;
+  final int amountPaise;
+  final String currency;
+  final String keyId;
+
+  GatewayOrderModel({
+    required this.gatewayOrderId,
+    required this.amountPaise,
+    this.currency = 'INR',
+    required this.keyId,
+  });
+
+  factory GatewayOrderModel.fromJson(Map<String, dynamic> json) {
+    return GatewayOrderModel(
+      gatewayOrderId: json['gatewayOrderId'] as String? ?? '',
+      amountPaise: (json['amountPaise'] as num?)?.toInt() ?? 0,
+      currency: json['currency'] as String? ?? 'INR',
+      keyId: json['keyId'] as String? ?? '',
+    );
+  }
+}
+
 class CheckoutModel {
   final String id;
   final String? checkoutNumber;
   final String userId;
+  final int subtotalPaise;
+  final int totalTaxPaise;
+  final int totalDeliveryFeePaise;
+  final int totalPlatformFeePaise;
+  final int discountPaise;
   final int totalAmountPaise;
   final String paymentStatus;
   final String paymentMethod;
   final List<ChildOrderModel> childOrders;
+  final GatewayOrderModel? gatewayOrder;
   final DateTime createdAt;
 
   CheckoutModel({
     required this.id,
     this.checkoutNumber,
     required this.userId,
+    this.subtotalPaise = 0,
+    this.totalTaxPaise = 0,
+    this.totalDeliveryFeePaise = 0,
+    this.totalPlatformFeePaise = 0,
+    this.discountPaise = 0,
     required this.totalAmountPaise,
     required this.paymentStatus,
     required this.paymentMethod,
     this.childOrders = const [],
+    this.gatewayOrder,
     required this.createdAt,
   });
 
+  CheckoutModel copyWith({
+    String? paymentStatus,
+    GatewayOrderModel? gatewayOrder,
+  }) {
+    return CheckoutModel(
+      id: id,
+      checkoutNumber: checkoutNumber,
+      userId: userId,
+      subtotalPaise: subtotalPaise,
+      totalTaxPaise: totalTaxPaise,
+      totalDeliveryFeePaise: totalDeliveryFeePaise,
+      totalPlatformFeePaise: totalPlatformFeePaise,
+      discountPaise: discountPaise,
+      totalAmountPaise: totalAmountPaise,
+      paymentStatus: paymentStatus ?? this.paymentStatus,
+      paymentMethod: paymentMethod,
+      childOrders: childOrders,
+      gatewayOrder: gatewayOrder ?? this.gatewayOrder,
+      createdAt: createdAt,
+    );
+  }
+
   String get formattedTotal {
     final double rupees = totalAmountPaise / 100.0;
-    return '₹${rupees.toStringAsFixed(0)}';
+    return rupees == rupees.roundToDouble()
+        ? '₹${rupees.toInt()}'
+        : '₹${rupees.toStringAsFixed(2)}';
   }
 
   factory CheckoutModel.fromJson(Map<String, dynamic> json) {
@@ -264,15 +352,29 @@ class CheckoutModel {
 
     final id = json['checkoutId'] as String? ?? json['id'] as String? ?? '';
     final code = json['checkoutCode'] as String? ?? json['checkoutNumber'] as String?;
+    final rawGateway = json['gatewayOrder'];
 
     return CheckoutModel(
       id: id,
       checkoutNumber: code,
       userId: json['userId'] as String? ?? '',
+      subtotalPaise: (json['subtotalPaise'] as num?)?.toInt() ??
+          orders.fold(0, (sum, o) => sum + o.effectiveSubtotalPaise),
+      totalTaxPaise: (json['totalTaxPaise'] as num?)?.toInt() ??
+          orders.fold(0, (sum, o) => sum + o.taxPaise),
+      totalDeliveryFeePaise: (json['totalDeliveryFeePaise'] as num?)?.toInt() ??
+          orders.fold(0, (sum, o) => sum + o.effectiveDeliveryFeePaise),
+      totalPlatformFeePaise: (json['totalPlatformFeePaise'] as num?)?.toInt() ??
+          orders.fold(0, (sum, o) => sum + o.platformFeePaise),
+      discountPaise: (json['discountPaise'] as num?)?.toInt() ??
+          orders.fold(0, (sum, o) => sum + o.discountPaise),
       totalAmountPaise: (json['totalAmountPaise'] as num?)?.toInt() ?? 0,
       paymentStatus: json['paymentStatus'] as String? ?? 'PENDING',
       paymentMethod: json['paymentMethod'] as String? ?? 'ONLINE_RAZORPAY',
       childOrders: orders,
+      gatewayOrder: rawGateway is Map<String, dynamic>
+          ? GatewayOrderModel.fromJson(rawGateway)
+          : null,
       createdAt: json['createdAt'] != null
           ? DateTime.parse(json['createdAt'] as String)
           : DateTime.now(),

@@ -147,9 +147,12 @@ export type FulfilmentType = 'DINE_IN' | 'TAKEAWAY' | 'DELIVERY';
 export interface KitchenOrderItem {
   id: string;
   menuItemId: string;
-  name: string;
+  name?: string;
+  itemName?: string;
   quantity: number;
-  itemPricePaise: number;
+  itemPricePaise?: number;
+  unitPricePaise?: number;
+  totalPricePaise?: number;
   notes?: string;
 }
 
@@ -162,6 +165,8 @@ export interface KitchenOrder {
   subtotalPaise: number;
   taxPaise: number;
   deliveryFeePaise: number;
+  platformFeePaise?: number;
+  discountPaise?: number;
   totalAmountPaise: number;
   pickupCode?: string;
   rejectionReason?: string;
@@ -215,6 +220,29 @@ export class OrderApiClient {
     };
   }
 
+  private static normalizeOrder(order: any): KitchenOrder {
+    const items = Array.isArray(order?.items)
+      ? order.items.map((item: any) => {
+          const qty = Number(item.quantity || 1);
+          const unitPrice = Number(
+            item.unitPricePaise ??
+              item.itemPricePaise ??
+              (item.totalPricePaise && qty > 0 ? Math.round(item.totalPricePaise / qty) : 0),
+          );
+          const lineTotal = Number(item.totalPricePaise ?? unitPrice * qty);
+          return {
+            ...item,
+            name: item.itemName || item.name || 'Item',
+            itemName: item.itemName || item.name || 'Item',
+            unitPricePaise: unitPrice,
+            itemPricePaise: unitPrice,
+            totalPricePaise: lineTotal,
+          };
+        })
+      : [];
+    return { ...order, items };
+  }
+
   static async fetchOrders(
     restaurantId: string,
     status?: OrderStatus,
@@ -230,7 +258,8 @@ export class OrderApiClient {
     });
     const json = await res.json();
     if (!res.ok) throw new Error(json.message || 'Failed to fetch restaurant orders');
-    return json.data || json || [];
+    const raw = json.data || json || [];
+    return Array.isArray(raw) ? raw.map((o) => this.normalizeOrder(o)) : [];
   }
 
   static async acceptOrder(

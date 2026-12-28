@@ -290,6 +290,53 @@ void main() {
       cart.removeUnavailableItems([item1.id]);
       expect(cart.isEmpty, isTrue);
     });
+
+    test('createPaymentOrder and verifyRazorpayPayment update checkout status cleanly', () async {
+      final mockClient = MockClient((request) async {
+        if (request.url.path.endsWith('/payments/create-order')) {
+          return http.Response(
+            jsonEncode({
+              'gatewayOrderId': 'order_rzp_live_123',
+              'amountPaise': 15000,
+              'currency': 'INR',
+              'keyId': 'rzp_test_123456',
+            }),
+            201,
+            headers: {'content-type': 'application/json'},
+          );
+        }
+        if (request.url.path.endsWith('/payments/verify')) {
+          final body = jsonDecode(request.body) as Map<String, dynamic>;
+          expect(body['checkoutId'], equals('chk-uuid-1'));
+          expect(body['gatewayOrderId'], equals('order_rzp_live_123'));
+          expect(body['gatewayPaymentId'], equals('pay_rzp_live_456'));
+          expect(body['gatewaySignature'], equals('sig_abc_xyz'));
+          return http.Response(
+            jsonEncode({'success': true, 'status': 'CAPTURED'}),
+            200,
+            headers: {'content-type': 'application/json'},
+          );
+        }
+        return http.Response('{"message": "Not Found"}', 404);
+      });
+
+      final apiClient = ApiClient(client: mockClient, baseUrl: 'http://localhost:3000/api/v1');
+      final checkoutProvider = CheckoutProvider(apiClient: apiClient);
+
+      final gatewayOrder = await checkoutProvider.createPaymentOrder('chk-uuid-1');
+      expect(gatewayOrder, isNotNull);
+      expect(gatewayOrder!.gatewayOrderId, equals('order_rzp_live_123'));
+      expect(gatewayOrder.keyId, equals('rzp_test_123456'));
+
+      final verified = await checkoutProvider.verifyRazorpayPayment(
+        checkoutId: 'chk-uuid-1',
+        gatewayOrderId: gatewayOrder.gatewayOrderId,
+        gatewayPaymentId: 'pay_rzp_live_456',
+        gatewaySignature: 'sig_abc_xyz',
+      );
+      expect(verified, isTrue);
+      expect(checkoutProvider.errorMessage, isNull);
+    });
   });
 }
 
