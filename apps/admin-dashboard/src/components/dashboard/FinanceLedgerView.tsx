@@ -13,7 +13,15 @@ import {
 import { useAuth } from '@/lib/auth-context';
 import { Loader2, RefreshCw, CheckCircle2, AlertTriangle, Landmark, KeyRound } from 'lucide-react';
 
-type SubTab = 'OVERVIEW' | 'PAYMENTS' | 'CASH' | 'REFUNDS' | 'SETTLEMENTS' | 'EXCEPTIONS' | 'RAZORPAY';
+type SubTab =
+  | 'OVERVIEW'
+  | 'PAYMENTS'
+  | 'CASH'
+  | 'REFUNDS'
+  | 'SETTLEMENTS'
+  | 'EXCEPTIONS'
+  | 'PLATFORM_FEES'
+  | 'RAZORPAY';
 
 const formatRupees = (paise?: number) => `₹${((paise || 0) / 100).toLocaleString('en-IN', { minimumFractionDigits: 2 })}`;
 
@@ -50,6 +58,15 @@ export function FinanceLedgerView() {
   });
   const [savingRzp, setSavingRzp] = useState(false);
 
+  const [feeForm, setFeeForm] = useState({
+    platformFeeRupees: '0',
+    gstPercent: '0',
+    defaultDeliveryFeeRupees: '0',
+    overrideDeliveryFee: false,
+    defaultCommissionPercent: '10',
+  });
+  const [savingFees, setSavingFees] = useState(false);
+
   const loadData = async () => {
     if (!token) return;
     setLoading(true);
@@ -61,6 +78,16 @@ export function FinanceLedgerView() {
       else if (subTab === 'REFUNDS') setRefunds((await AdminApiClient.fetchRefunds(undefined, token)).items || []);
       else if (subTab === 'SETTLEMENTS') setSettlements((await AdminApiClient.fetchSettlements(undefined, token)).items || []);
       else if (subTab === 'EXCEPTIONS') setExceptions(await AdminApiClient.fetchReconciliationExceptions(undefined, token));
+      else if (subTab === 'PLATFORM_FEES') {
+        const cfg = await AdminApiClient.fetchPlatformFees(token);
+        setFeeForm({
+          platformFeeRupees: ((cfg.platformFeePaise || 0) / 100).toString(),
+          gstPercent: ((cfg.gstRateBps || 0) / 100).toString(),
+          defaultDeliveryFeeRupees: ((cfg.defaultDeliveryFeePaise || 0) / 100).toString(),
+          overrideDeliveryFee: Boolean(cfg.overrideDeliveryFee),
+          defaultCommissionPercent: (cfg.defaultCommissionPercent ?? 10).toString(),
+        });
+      }
       else if (subTab === 'RAZORPAY') {
         const cfg = await AdminApiClient.fetchPaymentSettings(token);
         setRzpForm({
@@ -139,6 +166,7 @@ export function FinanceLedgerView() {
     { id: 'REFUNDS', label: 'Refunds & Overrides' },
     { id: 'SETTLEMENTS', label: 'Settlements' },
     { id: 'EXCEPTIONS', label: 'Reconciliation Exceptions' },
+    { id: 'PLATFORM_FEES', label: 'Platform Fees' },
     { id: 'RAZORPAY', label: 'Razorpay Keys' },
   ];
 
@@ -498,6 +526,168 @@ export function FinanceLedgerView() {
                   </tbody>
                 </table>
               </div>
+            </div>
+          )}
+
+          {subTab === 'PLATFORM_FEES' && (
+            <div className="bg-white rounded-xl border border-slate-200 p-6 max-w-2xl space-y-5">
+              <div className="flex items-center gap-3 border-b border-slate-100 pb-4">
+                <div className="p-2.5 rounded-lg bg-[#ff334b]/10 text-[#ff334b]">
+                  <Landmark className="w-5 h-5" />
+                </div>
+                <div>
+                  <h3 className="text-base font-bold text-slate-900">Platform Fees, Taxes &amp; Delivery Charges</h3>
+                  <p className="text-xs text-slate-500">
+                    Configure customer-facing platform fee, GST rate, default delivery charge, and default restaurant commission. Changes apply live to checkout &amp; bill split-ups.
+                  </p>
+                </div>
+              </div>
+
+              <form
+                onSubmit={async (e) => {
+                  e.preventDefault();
+                  if (!token) return;
+                  setSavingFees(true);
+                  setError(null);
+                  setSuccess(null);
+                  try {
+                    const updated = await AdminApiClient.updatePlatformFees(
+                      {
+                        platformFeePaise: Math.max(0, Math.round(Number(feeForm.platformFeeRupees || 0) * 100)),
+                        gstRateBps: Math.max(0, Math.round(Number(feeForm.gstPercent || 0) * 100)),
+                        defaultDeliveryFeePaise: Math.max(
+                          0,
+                          Math.round(Number(feeForm.defaultDeliveryFeeRupees || 0) * 100),
+                        ),
+                        overrideDeliveryFee: feeForm.overrideDeliveryFee,
+                        defaultCommissionPercent: Math.max(0, Number(feeForm.defaultCommissionPercent || 0)),
+                      },
+                      token,
+                    );
+                    setFeeForm({
+                      platformFeeRupees: ((updated.platformFeePaise || 0) / 100).toString(),
+                      gstPercent: ((updated.gstRateBps || 0) / 100).toString(),
+                      defaultDeliveryFeeRupees: ((updated.defaultDeliveryFeePaise || 0) / 100).toString(),
+                      overrideDeliveryFee: Boolean(updated.overrideDeliveryFee),
+                      defaultCommissionPercent: (updated.defaultCommissionPercent ?? 10).toString(),
+                    });
+                    setSuccess('Platform fee settings saved and applied live!');
+                  } catch (err: any) {
+                    setError(err?.message || 'Failed to save platform fee settings');
+                  } finally {
+                    setSavingFees(false);
+                  }
+                }}
+                className="space-y-4"
+              >
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-600 mb-1">
+                      Customer Platform Fee (₹ per order)
+                    </label>
+                    <input
+                      type="number"
+                      min="0"
+                      step="0.5"
+                      value={feeForm.platformFeeRupees}
+                      onChange={(e) => setFeeForm({ ...feeForm, platformFeeRupees: e.target.value })}
+                      placeholder="e.g. 5"
+                      className="w-full px-3 py-2 text-xs border border-slate-200 rounded-lg"
+                    />
+                    <p className="text-[11px] text-slate-400 mt-1">
+                      Shown explicitly in customer bill split-up (set 0 to disable).
+                    </p>
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-600 mb-1">
+                      GST / Tax Rate (%)
+                    </label>
+                    <input
+                      type="number"
+                      min="0"
+                      max="50"
+                      step="0.1"
+                      value={feeForm.gstPercent}
+                      onChange={(e) => setFeeForm({ ...feeForm, gstPercent: e.target.value })}
+                      placeholder="e.g. 5"
+                      className="w-full px-3 py-2 text-xs border border-slate-200 rounded-lg"
+                    />
+                    <p className="text-[11px] text-slate-400 mt-1">
+                      Applied on item subtotal (e.g. 5 = 5% GST).
+                    </p>
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-600 mb-1">
+                      Default Delivery Fee (₹)
+                    </label>
+                    <input
+                      type="number"
+                      min="0"
+                      step="1"
+                      value={feeForm.defaultDeliveryFeeRupees}
+                      onChange={(e) =>
+                        setFeeForm({
+                          ...feeForm,
+                          defaultDeliveryFeeRupees: e.target.value,
+                          overrideDeliveryFee: true,
+                        })
+                      }
+                      placeholder="e.g. 30"
+                      className="w-full px-3 py-2 text-xs border border-slate-200 rounded-lg"
+                    />
+                    <label className="mt-1.5 inline-flex items-center gap-2 text-[11px] font-medium text-slate-600 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={feeForm.overrideDeliveryFee}
+                        onChange={(e) =>
+                          setFeeForm({ ...feeForm, overrideDeliveryFee: e.target.checked })
+                        }
+                        className="w-3.5 h-3.5 accent-[#ff334b]"
+                      />
+                      Override all restaurant delivery fees with this amount
+                    </label>
+                    {!feeForm.overrideDeliveryFee && (
+                      <p className="mt-1 text-[11px] text-amber-600">
+                        Override is OFF — restaurants with custom fees (e.g. ₹30) will use their own fee instead.
+                      </p>
+                    )}
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-600 mb-1">
+                      Default Restaurant Commission (%)
+                    </label>
+                    <input
+                      type="number"
+                      min="0"
+                      max="50"
+                      step="0.5"
+                      value={feeForm.defaultCommissionPercent}
+                      onChange={(e) =>
+                        setFeeForm({ ...feeForm, defaultCommissionPercent: e.target.value })
+                      }
+                      placeholder="e.g. 10"
+                      className="w-full px-3 py-2 text-xs border border-slate-200 rounded-lg"
+                    />
+                    <p className="text-[11px] text-slate-400 mt-1">
+                      Default settlement commission percentage.
+                    </p>
+                  </div>
+                </div>
+
+                <div className="pt-2">
+                  <button
+                    type="submit"
+                    disabled={savingFees}
+                    className="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg bg-[#ff334b] text-white text-xs font-semibold hover:bg-[#e0283d] disabled:opacity-50 cursor-pointer"
+                  >
+                    {savingFees && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                    Save Platform Fees
+                  </button>
+                </div>
+              </form>
             </div>
           )}
 

@@ -1,4 +1,5 @@
 import { Injectable, NotFoundException, Logger, Optional } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { PrismaService } from '../database/prisma.service';
 import { AuditService } from '../audit/audit.service';
 import { PaymentsService } from '../payments/payments.service';
@@ -35,6 +36,8 @@ export class AdminService {
     private readonly reconciliationService?: PaymentReconciliationService,
     @Optional()
     private readonly ledgerService?: LedgerService,
+    @Optional()
+    private readonly configService?: ConfigService,
   ) {}
 
   async listRestaurants(status?: RestaurantStatus, search?: string) {
@@ -687,6 +690,117 @@ export class AdminService {
     });
 
     return this.getPaymentSettings();
+  }
+
+  async getPlatformFeeSettings() {
+    const keys = [
+      'platform.feePaise',
+      'platform.gstRateBps',
+      'platform.defaultDeliveryFeePaise',
+      'platform.overrideDeliveryFee',
+      'platform.defaultCommissionPercent',
+    ];
+    const rows = await this.prisma.setting.findMany({
+      where: { key: { in: keys } },
+    });
+    const map: Record<string, string> = {};
+    for (const r of rows) {
+      map[r.key] = r.value;
+    }
+
+    const commissionConfig = await this.prisma.platformConfiguration
+      .findUnique({ where: { key: 'PLATFORM_COMMISSION_DEFAULT' } })
+      .catch(() => null);
+    const defaultCommissionFromConfig =
+      commissionConfig?.value && typeof (commissionConfig.value as any).percentage === 'number'
+        ? (commissionConfig.value as any).percentage
+        : 10;
+
+    return {
+      platformFeePaise:
+        map['platform.feePaise'] !== undefined ? Number(map['platform.feePaise']) : 0,
+      gstRateBps:
+        map['platform.gstRateBps'] !== undefined
+          ? Number(map['platform.gstRateBps'])
+          : Number(this.configService?.get<number>('FINANCIAL_TAX_RATE_BPS', 0) || 0),
+      defaultDeliveryFeePaise:
+        map['platform.defaultDeliveryFeePaise'] !== undefined
+          ? Number(map['platform.defaultDeliveryFeePaise'])
+          : Number(this.configService?.get<number>('FINANCIAL_DELIVERY_FEE_PAISE', 0) || 0),
+      overrideDeliveryFee:
+        map['platform.overrideDeliveryFee'] !== undefined
+          ? map['platform.overrideDeliveryFee'] === 'true'
+          : map['platform.defaultDeliveryFeePaise'] !== undefined,
+      defaultCommissionPercent:
+        map['platform.defaultCommissionPercent'] !== undefined
+          ? Number(map['platform.defaultCommissionPercent'])
+          : defaultCommissionFromConfig,
+    };
+  }
+
+  async updatePlatformFeeSettings(
+    body: {
+      platformFeePaise?: number;
+      gstRateBps?: number;
+      defaultDeliveryFeePaise?: number;
+      overrideDeliveryFee?: boolean;
+      defaultCommissionPercent?: number;
+    },
+    adminUserId: string,
+    ipAddress?: string,
+  ) {
+    const updates: Array<[string, string]> = [];
+    if (body.platformFeePaise !== undefined && Number.isFinite(Number(body.platformFeePaise))) {
+      updates.push(['platform.feePaise', String(Math.max(0, Math.round(Number(body.platformFeePaise))))]);
+    }
+    if (body.gstRateBps !== undefined && Number.isFinite(Number(body.gstRateBps))) {
+      updates.push(['platform.gstRateBps', String(Math.max(0, Math.min(5000, Math.round(Number(body.gstRateBps)))))]);
+    }
+    if (body.defaultDeliveryFeePaise !== undefined && Number.isFinite(Number(body.defaultDeliveryFeePaise))) {
+      updates.push([
+        'platform.defaultDeliveryFeePaise',
+        String(Math.max(0, Math.round(Number(body.defaultDeliveryFeePaise)))),
+      ]);
+    }
+    if (body.overrideDeliveryFee !== undefined) {
+      updates.push(['platform.overrideDeliveryFee', body.overrideDeliveryFee ? 'true' : 'false']);
+    }
+    if (body.defaultCommissionPercent !== undefined && Number.isFinite(Number(body.defaultCommissionPercent))) {
+      const pct = Math.max(0, Math.min(50, Number(body.defaultCommissionPercent)));
+      updates.push(['platform.defaultCommissionPercent', String(pct)]);
+      await this.prisma.platformConfiguration.upsert({
+        where: { key: 'PLATFORM_COMMISSION_DEFAULT' },
+        create: {
+          key: 'PLATFORM_COMMISSION_DEFAULT',
+          value: { percentage: pct },
+          description: 'Default platform commission rate for restaurants',
+        },
+        update: {
+          value: { percentage: pct },
+        },
+      });
+    }
+
+    for (const [key, value] of updates) {
+      await this.prisma.setting.upsert({
+        where: { key },
+        create: { key, value },
+        update: { value },
+      });
+    }
+
+    await this.prisma.auditLog.create({
+      data: {
+        actorId: adminUserId,
+        actorRole: UserRole.ADMIN,
+        action: 'PLATFORM_FEES_UPDATED',
+        resourceType: 'SETTING',
+        ipAddress: ipAddress || '127.0.0.1',
+        payload: { ...body },
+      },
+    });
+
+    return this.getPlatformFeeSettings();
   }
 
   async createRestaurant(data: { name: string; cuisine?: string; location?: string; status?: string }) {

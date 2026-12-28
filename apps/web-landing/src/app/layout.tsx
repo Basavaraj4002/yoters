@@ -14,7 +14,7 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="en">
-      <body className="antialiased selection:bg-[#FF334B]/15 selection:text-[#FF334B]">
+      <body className="font-sans antialiased selection:bg-[#FF334B]/15 selection:text-[#FF334B]">
         {children}
       </body>
     </html>

@@ -378,6 +378,20 @@ class _OrderTrackingScreenState extends State<OrderTrackingScreen> {
                                         ),
                                       )),
                                   const Divider(height: 16, color: AppColors.divider),
+                                  _buildFeeRow('Items Subtotal', order.effectiveSubtotalPaise),
+                                  if (order.effectiveDeliveryFeePaise > 0)
+                                    _buildFeeRow('Delivery Fee', order.effectiveDeliveryFeePaise),
+                                  if (order.platformFeePaise > 0)
+                                    _buildFeeRow('Platform Fee', order.platformFeePaise),
+                                  if (order.taxPaise > 0)
+                                    _buildFeeRow('Taxes & GST', order.taxPaise),
+                                  if (order.discountPaise > 0)
+                                    _buildFeeRow(
+                                      'Coupon Discount',
+                                      -order.discountPaise,
+                                      valueColor: AppColors.ratingGreen,
+                                    ),
+                                  const Divider(height: 16, color: AppColors.divider),
                                   Row(
                                     mainAxisAlignment:
                                         MainAxisAlignment.spaceBetween,
@@ -734,6 +748,37 @@ class _OrderTrackingScreenState extends State<OrderTrackingScreen> {
             child: const Text(
               'Yes, Cancel',
               style: TextStyle(color: AppColors.error),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildFeeRow(String label, int amountPaise, {Color? valueColor}) {
+    final absRupees = amountPaise.abs() / 100.0;
+    final formatted = absRupees == absRupees.roundToDouble()
+        ? '₹${absRupees.toInt()}'
+        : '₹${absRupees.toStringAsFixed(2)}';
+    final display = amountPaise < 0 ? '-$formatted' : formatted;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 6),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          Text(
+            label,
+            style: const TextStyle(
+              fontSize: 13,
+              color: AppColors.textSecondary,
+            ),
+          ),
+          Text(
+            display,
+            style: TextStyle(
+              fontSize: 13,
+              fontWeight: FontWeight.w600,
+              color: valueColor ?? AppColors.textPrimary,
             ),
           ),
         ],

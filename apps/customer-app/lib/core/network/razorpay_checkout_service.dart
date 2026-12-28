@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:razorpay_flutter/razorpay_flutter.dart';
+import 'razorpay_desktop_bridge.dart';
 
 class RazorpayCheckoutResult {
   final bool success;
@@ -23,10 +24,19 @@ class RazorpayCheckoutResult {
 class RazorpayCheckoutService {
   Razorpay? _razorpay;
 
-  static bool get isSupportedPlatform =>
+  static bool get _isMobilePlatform =>
       !kIsWeb &&
       (defaultTargetPlatform == TargetPlatform.android ||
           defaultTargetPlatform == TargetPlatform.iOS);
+
+  static bool get _isDesktopPlatform =>
+      !kIsWeb &&
+      (defaultTargetPlatform == TargetPlatform.windows ||
+          defaultTargetPlatform == TargetPlatform.macOS ||
+          defaultTargetPlatform == TargetPlatform.linux);
+
+  static bool get isSupportedPlatform =>
+      _isMobilePlatform || _isDesktopPlatform;
 
   static bool isPlaceholderKey(String keyId) {
     final trimmed = keyId.trim();
@@ -47,7 +57,8 @@ class RazorpayCheckoutService {
     if (!isSupportedPlatform) {
       return const RazorpayCheckoutResult(
         success: false,
-        errorMessage: 'Native Razorpay checkout is only supported on Android and iOS.',
+        errorMessage:
+            'Razorpay checkout is not supported on this platform target.',
       );
     }
 
@@ -55,7 +66,21 @@ class RazorpayCheckoutService {
       return const RazorpayCheckoutResult(
         success: false,
         errorMessage:
-            'Razorpay test/live Key ID is not configured yet. Configure it in Admin Dashboard → Finance → Razorpay Keys.',
+            'Razorpay test/live Key ID is not configured yet. Configure it in Admin Dashboard → Finance → Razorpay Keys or apps/backend/.env and restart the backend.',
+      );
+    }
+
+    if (_isDesktopPlatform) {
+      return openDesktopBrowserCheckout(
+        keyId: keyId,
+        orderId: orderId,
+        amountPaise: amountPaise,
+        merchantName: merchantName,
+        description: description,
+        currency: currency,
+        email: email,
+        phone: phone,
+        customerName: customerName,
       );
     }
 

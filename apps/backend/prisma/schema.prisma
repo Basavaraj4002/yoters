@@ -467,10 +467,12 @@ model Checkout {
   userId               String         @map("user_id") @db.Uuid
   status               CheckoutStatus @default(CREATED)
   paymentMethod        PaymentMethod  @map("payment_method")
-  totalAmountPaise     Int            @map("total_amount_paise")
-  totalTaxPaise        Int            @default(0) @map("total_tax_paise")
-  totalDeliveryFeePaise Int           @default(0) @map("total_delivery_fee_paise")
-  createdAt            DateTime       @default(now()) @map("created_at") @db.Timestamptz
+  totalAmountPaise      Int            @map("total_amount_paise")
+  totalTaxPaise         Int            @default(0) @map("total_tax_paise")
+  totalDeliveryFeePaise Int            @default(0) @map("total_delivery_fee_paise")
+  totalPlatformFeePaise Int            @default(0) @map("total_platform_fee_paise")
+  discountPaise         Int            @default(0) @map("discount_paise")
+  createdAt             DateTime       @default(now()) @map("created_at") @db.Timestamptz
   updatedAt            DateTime       @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
 
   user                 User           @relation(fields: [userId], references: [id])
@@ -518,6 +520,8 @@ model Order {
   subtotalPaise    Int             @map("subtotal_paise")
   taxPaise         Int             @default(0) @map("tax_paise")
   deliveryFeePaise Int             @default(0) @map("delivery_fee_paise")
+  platformFeePaise Int             @default(0) @map("platform_fee_paise")
+  discountPaise    Int             @default(0) @map("discount_paise")
   totalAmountPaise Int             @map("total_amount_paise")
   pickupCode       String?         @map("pickup_code") @db.VarChar(6)
   rejectionReason  String?         @map("rejection_reason")

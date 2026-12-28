@@ -226,7 +226,60 @@ class _CheckoutSuccessScreenState extends State<CheckoutSuccessScreen> {
                           ),
                         ),
                       ],
-                      const SizedBox(height: 24),
+                      const SizedBox(height: 20),
+
+                      // Payment Split-up Card
+                      Card(
+                        child: Padding(
+                          padding: const EdgeInsets.all(14),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              const Text(
+                                'Payment Breakdown',
+                                style: TextStyle(
+                                  fontSize: 14,
+                                  fontWeight: FontWeight.w700,
+                                  color: AppColors.textPrimary,
+                                ),
+                              ),
+                              const SizedBox(height: 10),
+                              _splitRow('Items Subtotal', _checkout.subtotalPaise),
+                              if (_checkout.totalDeliveryFeePaise > 0)
+                                _splitRow('Delivery Fee', _checkout.totalDeliveryFeePaise),
+                              if (_checkout.totalPlatformFeePaise > 0)
+                                _splitRow('Platform Fee', _checkout.totalPlatformFeePaise),
+                              if (_checkout.totalTaxPaise > 0)
+                                _splitRow('Taxes & GST', _checkout.totalTaxPaise),
+                              if (_checkout.discountPaise > 0)
+                                _splitRow('Coupon Discount', -_checkout.discountPaise,
+                                    isDiscount: true),
+                              const Divider(height: 14, color: AppColors.divider),
+                              Row(
+                                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                children: [
+                                  const Text(
+                                    'Total Payable',
+                                    style: TextStyle(
+                                      fontSize: 14,
+                                      fontWeight: FontWeight.w800,
+                                    ),
+                                  ),
+                                  Text(
+                                    _checkout.formattedTotal,
+                                    style: const TextStyle(
+                                      fontSize: 15,
+                                      fontWeight: FontWeight.w800,
+                                      color: AppColors.primary,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 18),
 
                       // Child Orders List
                       const Align(
@@ -346,6 +399,38 @@ class _CheckoutSuccessScreenState extends State<CheckoutSuccessScreen> {
             ],
           ),
         ),
+      ),
+    );
+  }
+
+  Widget _splitRow(String label, int paise, {bool isDiscount = false}) {
+    final absRupees = paise.abs() / 100.0;
+    final formatted = absRupees == absRupees.roundToDouble()
+        ? '₹${absRupees.toInt()}'
+        : '₹${absRupees.toStringAsFixed(2)}';
+    final display = paise < 0 ? '-$formatted' : formatted;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 6),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          Text(
+            label,
+            style: TextStyle(
+              fontSize: 13,
+              color: isDiscount ? AppColors.ratingGreen : AppColors.textSecondary,
+              fontWeight: isDiscount ? FontWeight.w600 : FontWeight.w400,
+            ),
+          ),
+          Text(
+            display,
+            style: TextStyle(
+              fontSize: 13,
+              fontWeight: FontWeight.w600,
+              color: isDiscount ? AppColors.ratingGreen : AppColors.textPrimary,
+            ),
+          ),
+        ],
       ),
     );
   }

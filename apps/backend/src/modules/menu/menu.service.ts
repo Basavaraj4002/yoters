@@ -509,6 +509,7 @@ export class MenuService {
         isDeliveryEnabled: restaurant.isDeliveryEnabled,
         isDineInEnabled: restaurant.isDineInEnabled,
         isTakeawayEnabled: restaurant.isTakeawayEnabled,
+        deliveryFeePaise: restaurant.deliveryFeePaise,
         labels: restaurant.labels ?? [],
         status: restaurant.status,
         cuisines: restaurant.categories.map((c) => c.name),

@@ -5,6 +5,32 @@ import '../models/cart_model.dart';
 import '../models/cart_validation_model.dart';
 import '../models/order_model.dart';
 import 'cart_provider.dart';
+import 'discovery_provider.dart';
+
+class BillSplitBreakdown {
+  final int itemsSubtotalPaise;
+  final int deliveryFeePaise;
+  final int platformFeePaise;
+  final int taxPaise;
+  final int discountPaise;
+  final int payableTotalPaise;
+
+  const BillSplitBreakdown({
+    required this.itemsSubtotalPaise,
+    required this.deliveryFeePaise,
+    required this.platformFeePaise,
+    required this.taxPaise,
+    required this.discountPaise,
+    required this.payableTotalPaise,
+  });
+
+  static String formatPaise(int paise) {
+    final rupees = paise / 100.0;
+    return rupees == rupees.roundToDouble()
+        ? '₹${rupees.toInt()}'
+        : '₹${rupees.toStringAsFixed(2)}';
+  }
+}
 
 class CheckoutProvider extends ChangeNotifier {
   final ApiClient _apiClient;
@@ -44,16 +70,55 @@ class CheckoutProvider extends ChangeNotifier {
         : '₹${rupees.toStringAsFixed(2)}';
   }
 
-  int payableTotalPaise(CartProvider cart) {
-    final total = cart.totalAmountPaise - _discountPaise;
-    return total < 0 ? 0 : total;
+  BillSplitBreakdown calculateBillBreakdown(
+    CartProvider cart, [
+    DiscoveryProvider? discovery,
+  ]) {
+    final itemsSubtotal = cart.totalAmountPaise;
+    int deliveryFee = 0;
+    int platformFee = 0;
+    int tax = 0;
+
+    final feeCfg = discovery?.feeConfig ?? const <String, dynamic>{};
+    final platformFeePerOrder =
+        (feeCfg['platformFeePaise'] as num?)?.toInt() ?? 0;
+    final gstRateBps = (feeCfg['gstRateBps'] as num?)?.toInt() ?? 0;
+
+    for (final group in cart.groups) {
+      if (group.fulfilmentType == FulfilmentType.delivery) {
+        deliveryFee +=
+            discovery?.deliveryFeeForRestaurant(group.restaurantId) ?? 0;
+      }
+      platformFee += platformFeePerOrder;
+      if (gstRateBps > 0) {
+        tax += ((group.subtotalPaise * gstRateBps) / 10000).round();
+      }
+    }
+
+    final total = max(
+      0,
+      itemsSubtotal + deliveryFee + platformFee + tax - _discountPaise,
+    );
+
+    return BillSplitBreakdown(
+      itemsSubtotalPaise: itemsSubtotal,
+      deliveryFeePaise: deliveryFee,
+      platformFeePaise: platformFee,
+      taxPaise: tax,
+      discountPaise: _discountPaise,
+      payableTotalPaise: total,
+    );
   }
 
-  String formattedPayableTotal(CartProvider cart) {
-    final rupees = payableTotalPaise(cart) / 100.0;
-    return rupees == rupees.roundToDouble()
-        ? '₹${rupees.toInt()}'
-        : '₹${rupees.toStringAsFixed(2)}';
+  int payableTotalPaise(CartProvider cart, [DiscoveryProvider? discovery]) {
+    return calculateBillBreakdown(cart, discovery).payableTotalPaise;
+  }
+
+  String formattedPayableTotal(
+    CartProvider cart, [
+    DiscoveryProvider? discovery,
+  ]) {
+    return BillSplitBreakdown.formatPaise(payableTotalPaise(cart, discovery));
   }
 
   Future<bool> applyCoupon(String code, CartProvider cart) async {

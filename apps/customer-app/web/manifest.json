@@ -1,11 +1,11 @@
 {
-    "name": "youters",
-    "short_name": "youters",
+    "name": "YOTERS — Skip the Queue",
+    "short_name": "YOTERS",
     "start_url": ".",
     "display": "standalone",
-    "background_color": "#0175C2",
-    "theme_color": "#0175C2",
-    "description": "A new Flutter project.",
+    "background_color": "#FFFFFF",
+    "theme_color": "#FF334B",
+    "description": "Skip the queue — Dine-in QR ordering, takeaway, and food delivery.",
     "orientation": "portrait-primary",
     "prefer_related_applications": false,
     "icons": [

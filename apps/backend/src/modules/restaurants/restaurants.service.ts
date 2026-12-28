@@ -242,6 +242,7 @@ export class RestaurantsService {
         isDineInEnabled: true,
         isTakeawayEnabled: true,
         labels: true,
+        deliveryFeePaise: true,
         maxDeliveryRadiusKm: true,
         categories: {
           where: { isActive: true },
@@ -326,6 +327,7 @@ export class RestaurantsService {
         isTakeawayEnabled: r.isTakeawayEnabled,
         labels: r.labels ?? [],
         maxDeliveryRadiusKm: r.maxDeliveryRadiusKm,
+        deliveryFeePaise: r.deliveryFeePaise ?? 0,
         categories: r.categories,
         isOpen: r.isAcceptingOrders,
         cuisines: r.categories.map((c) => c.name),

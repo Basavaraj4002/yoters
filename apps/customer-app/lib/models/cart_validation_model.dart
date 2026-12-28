@@ -122,6 +122,7 @@ class ValidatedCartBreakdown {
   final int grandSubtotalPaise;
   final int grandTaxPaise;
   final int grandDeliveryFeePaise;
+  final int grandPlatformFeePaise;
   final int grandTotalAmountPaise;
 
   ValidatedCartBreakdown({
@@ -129,6 +130,7 @@ class ValidatedCartBreakdown {
     required this.grandSubtotalPaise,
     required this.grandTaxPaise,
     required this.grandDeliveryFeePaise,
+    this.grandPlatformFeePaise = 0,
     required this.grandTotalAmountPaise,
   });
 
@@ -142,6 +144,7 @@ class ValidatedCartBreakdown {
       grandSubtotalPaise: json['grandSubtotalPaise'] as int? ?? 0,
       grandTaxPaise: json['grandTaxPaise'] as int? ?? 0,
       grandDeliveryFeePaise: json['grandDeliveryFeePaise'] as int? ?? 0,
+      grandPlatformFeePaise: json['grandPlatformFeePaise'] as int? ?? 0,
       grandTotalAmountPaise: json['grandTotalAmountPaise'] as int? ?? 0,
     );
   }
@@ -155,6 +158,7 @@ class ValidatedRestaurantBreakdown {
   final int subtotalPaise;
   final int taxPaise;
   final int deliveryFeePaise;
+  final int platformFeePaise;
   final int totalAmountPaise;
   final List<String> errors;
   final List<ValidatedItemBreakdown> items;
@@ -167,6 +171,7 @@ class ValidatedRestaurantBreakdown {
     required this.subtotalPaise,
     required this.taxPaise,
     required this.deliveryFeePaise,
+    this.platformFeePaise = 0,
     required this.totalAmountPaise,
     required this.errors,
     required this.items,
@@ -181,6 +186,7 @@ class ValidatedRestaurantBreakdown {
       subtotalPaise: json['subtotalPaise'] as int? ?? 0,
       taxPaise: json['taxPaise'] as int? ?? 0,
       deliveryFeePaise: json['deliveryFeePaise'] as int? ?? 0,
+      platformFeePaise: json['platformFeePaise'] as int? ?? 0,
       totalAmountPaise: json['totalAmountPaise'] as int? ?? 0,
       errors: (json['errors'] as List<dynamic>?)
               ?.map((e) => e.toString())

@@ -1,9 +1,13 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Optional } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { PrismaService } from '../../database/prisma.service';
 
 @Injectable()
 export class PublicService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    @Optional() private readonly configService?: ConfigService,
+  ) {}
 
   async getPublishedHomepage() {
     const now = new Date();
@@ -119,6 +123,10 @@ export class PublicService {
               'razorpay.merchantName',
               'razorpay.keyId',
               'razorpay.clientKey',
+              'platform.feePaise',
+              'platform.gstRateBps',
+              'platform.defaultDeliveryFeePaise',
+              'platform.overrideDeliveryFee',
               'ui.theme.published',
             ],
           },
@@ -182,12 +190,44 @@ export class PublicService {
       content: contentMap,
       appContentList: appContent,
       theme,
-      paymentConfig: {
-        razorpayEnabled: payMap['razorpay.enabled'] === 'true',
-        mode: payMap['razorpay.mode'] === 'LIVE' ? 'LIVE' : 'TEST',
-        merchantName: payMap['razorpay.merchantName'] || 'YOTERS',
-        keyId: payMap['razorpay.keyId'] || '',
-        clientKey: payMap['razorpay.clientKey'] || '',
+      paymentConfig: (() => {
+        const envKeyId = this.configService?.get<string>('razorpay.keyId') || '';
+        const hasRealEnvKey = Boolean(envKeyId && !envKeyId.includes('placeholder'));
+        const resolvedKeyId = payMap['razorpay.keyId'] || (hasRealEnvKey ? envKeyId : '');
+        const resolvedMode =
+          payMap['razorpay.mode'] === 'LIVE' || resolvedKeyId.startsWith('rzp_live_')
+            ? 'LIVE'
+            : 'TEST';
+        const resolvedEnabled =
+          payMap['razorpay.enabled'] !== undefined
+            ? payMap['razorpay.enabled'] === 'true'
+            : Boolean(resolvedKeyId && !resolvedKeyId.includes('placeholder'));
+
+        return {
+          razorpayEnabled: resolvedEnabled,
+          mode: resolvedMode,
+          merchantName: payMap['razorpay.merchantName'] || 'YOTERS',
+          keyId: resolvedKeyId,
+          clientKey: payMap['razorpay.clientKey'] || '',
+        };
+      })(),
+      feeConfig: {
+        platformFeePaise:
+          payMap['platform.feePaise'] !== undefined
+            ? Math.max(0, Math.round(Number(payMap['platform.feePaise']) || 0))
+            : 0,
+        gstRateBps:
+          payMap['platform.gstRateBps'] !== undefined
+            ? Math.max(0, Math.round(Number(payMap['platform.gstRateBps']) || 0))
+            : Number(this.configService?.get<number>('FINANCIAL_TAX_RATE_BPS', 0) || 0),
+        defaultDeliveryFeePaise:
+          payMap['platform.defaultDeliveryFeePaise'] !== undefined
+            ? Math.max(0, Math.round(Number(payMap['platform.defaultDeliveryFeePaise']) || 0))
+            : Number(this.configService?.get<number>('FINANCIAL_DELIVERY_FEE_PAISE', 0) || 0),
+        overrideDeliveryFee:
+          payMap['platform.overrideDeliveryFee'] !== undefined
+            ? payMap['platform.overrideDeliveryFee'] === 'true'
+            : payMap['platform.defaultDeliveryFeePaise'] !== undefined,
       },
     };
   }

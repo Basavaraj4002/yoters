@@ -4,6 +4,7 @@ import '../../core/theme/app_theme.dart';
 import '../../models/cart_model.dart';
 import '../../models/restaurant_model.dart';
 import '../../state/app_state_scope.dart';
+import '../../state/checkout_provider.dart';
 import '../../widgets/address_sheet.dart';
 import 'checkout_success_screen.dart';
 
@@ -18,6 +19,15 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
   final TextEditingController _couponController = TextEditingController();
   final RazorpayCheckoutService _razorpayService = RazorpayCheckoutService();
   bool _isOpeningGateway = false;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      AppStateScope.of(context).discovery.refreshFeeConfig();
+    });
+  }
 
   @override
   void dispose() {
@@ -40,6 +50,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
     return ListenableBuilder(
       listenable: Listenable.merge([cart, checkout, discovery]),
       builder: (context, _) {
+        final bill = checkout.calculateBillBreakdown(cart, discovery);
         return Scaffold(
           appBar: AppBar(
             title: const Text('Checkout Review'),
@@ -230,7 +241,74 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                         );
                       }),
                       const Divider(height: 16, color: AppColors.divider),
-                      if (checkout.discountPaise > 0) ...[
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 6),
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            const Text(
+                              'Item Subtotal',
+                              style: TextStyle(fontSize: 13, color: AppColors.textSecondary),
+                            ),
+                            Text(
+                              BillSplitBreakdown.formatPaise(bill.itemsSubtotalPaise),
+                              style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+                            ),
+                          ],
+                        ),
+                      ),
+                      if (bill.deliveryFeePaise > 0)
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 6),
+                          child: Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            children: [
+                              const Text(
+                                'Delivery Fee',
+                                style: TextStyle(fontSize: 13, color: AppColors.textSecondary),
+                              ),
+                              Text(
+                                BillSplitBreakdown.formatPaise(bill.deliveryFeePaise),
+                                style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+                              ),
+                            ],
+                          ),
+                        ),
+                      if (bill.platformFeePaise > 0)
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 6),
+                          child: Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            children: [
+                              const Text(
+                                'Platform Fee',
+                                style: TextStyle(fontSize: 13, color: AppColors.textSecondary),
+                              ),
+                              Text(
+                                BillSplitBreakdown.formatPaise(bill.platformFeePaise),
+                                style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+                              ),
+                            ],
+                          ),
+                        ),
+                      if (bill.taxPaise > 0)
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 6),
+                          child: Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            children: [
+                              const Text(
+                                'Taxes & GST',
+                                style: TextStyle(fontSize: 13, color: AppColors.textSecondary),
+                              ),
+                              Text(
+                                BillSplitBreakdown.formatPaise(bill.taxPaise),
+                                style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+                              ),
+                            ],
+                          ),
+                        ),
+                      if (bill.discountPaise > 0) ...[
                         Row(
                           mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [
@@ -254,6 +332,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                         ),
                         const SizedBox(height: 8),
                       ],
+                      const Divider(height: 16, color: AppColors.divider),
                       Row(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
@@ -265,7 +344,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                             ),
                           ),
                           Text(
-                            checkout.formattedPayableTotal(cart),
+                            BillSplitBreakdown.formatPaise(bill.payableTotalPaise),
                             style: TextStyle(
                               fontSize: 18,
                               fontWeight: FontWeight.w800,
@@ -771,7 +850,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                         ),
                       )
                     : Text(
-                        '${scope.theme.config.placeOrderText} (${checkout.formattedPayableTotal(cart)})',
+                        '${scope.theme.config.placeOrderText} (${BillSplitBreakdown.formatPaise(bill.payableTotalPaise)})',
                         style: const TextStyle(
                           fontSize: 16,
                           fontWeight: FontWeight.w700,
